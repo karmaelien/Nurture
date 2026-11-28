@@ -299,3 +299,27 @@ test('deleting a document during processing does not recreate it', async () => {
   assert.equal((await uploading).status, 404);
   assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '0');
 });
+
+test('ingestion migration upgrades existing PDFs without losing bytes or grants', async () => {
+  const migration = await fs.readFile(path.join(__dirname, '../../src/db/migrations/1795900000000_document-ingestion.sql'), 'utf8');
+  const [up, down] = migration.split('-- Down Migration');
+  await db.query(down);
+  let pdfId;
+  try {
+    for (const mime of ['application/pdf']) {
+      const id = await insert(
+        "INSERT INTO care_documents(circle_id,recipient_id,title,category,file_name,mime_type,size_bytes,file_bytes,uploaded_by,sharing_mode) VALUES ($1,$2,'Legacy','medical','legacy',$3,$4,$5,$6,'selected')",
+        [circle, recipient, mime, pdf.length, pdf, uploader]);
+      await db.query('INSERT INTO document_grants(circle_id,document_id,user_id) VALUES ($1,$2,$3)', [circle, id, reader]);
+      pdfId = id;
+    }
+  } finally {
+    await db.query(up.replace('-- Up Migration', ''));
+  }
+  const documents = (await auth(request(app).get(route()), reader).expect(200)).body.documents;
+  assert.equal(documents.find(d => d.id === pdfId).processingStatus, 'pending');
+  assert.deepEqual((await auth(request(app).get(`${route()}/${pdfId}/file`), reader).expect(200)).body, pdf);
+  assert.equal(embeddingCalls, 0);
+  await auth(request(app).post(`${route()}/${pdfId}/process`)).expect(200);
+  assert.ok((await db.query('SELECT id FROM document_chunks WHERE document_id=$1', [pdfId])).rowCount > 0);
+});

@@ -659,7 +659,6 @@ not indexed. All chunks publish atomically only after processing succeeds.
 | 400 | `validation_error` |
 | 404 | `not_found` |
 | 413 | `file_too_large` |
-| 415 | `unsupported_file_type` |
 | 500 | `internal_error` (database operation failed) |
 
 #### `GET /api/circles/:circleId/documents/:documentId`
@@ -722,7 +721,7 @@ deletion rolls back and can be retried. A missing or already-deleted document re
 
 #### `POST /api/circles/:circleId/documents/:documentId/process`
 
-No body. Uploader or circle owner only. Processes a pending/failed document synchronously.
+No body. Uploader or circle owner only. Processes a pending/failed PDF synchronously.
 A ready document returns unchanged, without another embedding call. An active attempt
 returns `409 document_processing`. After two minutes an interrupted attempt is shown
 as failed with `processing_interrupted` and may be retried. Attempt tokens prevent an

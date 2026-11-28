@@ -46,11 +46,11 @@ check is not a full parser or malware scan; actual parsing happens during indexi
 2. Run `npm ci` in `nurture-api` and configure `.env` using `.env.example`. Set
    `OPENAI_API_KEY` on the backend only; never put it in a `VITE_` variable. Extracted
    document text is sent to OpenAI for embeddings. Use sample documents for testing.
-3. Apply migrations with `npm run migrate:up`. As requested, the existing documents
-   migration contains the new schema. If it already ran on your database, editing the
-   file does not upgrade that database: arrange a schema update or rebuild disposable
-   development data before using this code. Do not reset shared data blindly.
-4. Run `npm run dev`. The document router is mounted in `src/app.js` behind `authenticate`.
+3. Apply migrations with `npm run migrate:up`. The new
+   `1795900000000_document-ingestion.sql` migration upgrades existing databases and
+   also runs on fresh installations. Existing PDFs start pending and can be processed
+   manually. The database and upload API accept PDFs only.
+4. Run `npm run dev`. The document router is mounted in `src/routes/circles.routes.js` behind `authenticate`.
    No second process is needed.
 5. For local frontend integration, set `VITE_USE_MOCKS=false` in `client/.env.local`
    and restart Vite. The default frontend still uses browser mocks; switching this flag

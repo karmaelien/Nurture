@@ -5,6 +5,7 @@ const circles = require('../controllers/circles.controller');
 const members = require('../controllers/members.controller');
 const recipients = require('../controllers/recipient.controller');
 router.use(authenticate);
+router.use('/:circleId/documents', require('./documents.routes')());
 // Keep the new PostgreSQL medication endpoints staged until the real API is enabled.
 if (process.env.ENABLE_MEDICATIONS_API === 'true') {
   router.use('/:circleId', require('./medications.routes')());
