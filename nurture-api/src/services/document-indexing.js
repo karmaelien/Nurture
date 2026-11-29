@@ -59,7 +59,6 @@ module.exports = function createDocumentIndexing(model, { embeddings = createEmb
   return {
     async process(circleId, user, documentId) {
       const claim = await model.withCircle(circleId, user, scope => scope.claimProcessing(documentId));
-      if (claim.document) return claim.document; // Already ready: no duplicate work or charges.
       const signal = AbortSignal.timeout(PROCESSING_TIMEOUT_MS);
       try {
         const pages = await extract(claim.bytes, { signal });

@@ -143,6 +143,8 @@ async function handle(request: Request, circleId: string, id?: string, file = fa
   if (record && !canManage(record.document))
     return error(403, 'document_manager_only', 'Only the uploader or a circle owner can manage this document.')
   if (process && record) {
+    if (record.document.mimeType !== 'application/pdf')
+      return error(415, 'unsupported_file_type', 'Images are stored without RAG processing.')
     if (record.document.processingStatus === 'processing')
       return error(409, 'document_processing', 'This document is already processing.')
     record.document.processingStatus = 'ready'
@@ -179,7 +181,12 @@ async function handle(request: Request, circleId: string, id?: string, file = fa
       return error(400, 'validation_error', 'Provide document metadata.')
     }
     bytes = new Uint8Array(await uploaded.arrayBuffer())
-    const signature = [37, 80, 68, 70, 45]
+    const signature =
+      uploaded.type === 'image/png'
+        ? [137, 80, 78, 71, 13, 10, 26, 10]
+        : uploaded.type === 'image/jpeg'
+          ? [255, 216, 255]
+          : [37, 80, 68, 70, 45]
     if (!signature.every((byte, index) => bytes![index] === byte))
       return error(415, 'unsupported_file_type', 'The file contents do not match its type.')
   } else metadata = await request.json().catch(() => null)
@@ -209,7 +216,7 @@ async function handle(request: Request, circleId: string, id?: string, file = fa
     uploadedBy: userId,
     version: 1,
     uploadedAt: new Date().toISOString(),
-    processingStatus: 'ready',
+    processingStatus: uploaded!.type === 'application/pdf' ? 'ready' : 'not_applicable',
     processingError: null,
     canManage: true,
   }

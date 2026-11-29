@@ -107,6 +107,8 @@ it('shows failed processing, preserves preview access, and retries without re-up
   await user.click(screen.getByRole('button', { name: 'Retry processing' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry processing' })).not.toBeInTheDocument())
   expect(retries).toBe(1)
+  await user.click(await screen.findByRole('button', { name: 'Reprocess PDF' }))
+  await waitFor(() => expect(retries).toBe(2))
   expect(screen.getByRole('complementary', { name: 'Document details' })).toHaveTextContent('Ready for search')
 })
 

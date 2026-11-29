@@ -201,7 +201,7 @@ export type UpdateExpenseRequest = Partial<CreateExpenseRequest>
 
 export type DocumentCategory = 'medical' | 'insurance' | 'financial' | 'personal' | 'other'
 export type DocumentSharing = { mode: 'circle'; memberIds: [] } | { mode: 'selected'; memberIds: string[] }
-export type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed'
+export type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed' | 'not_applicable'
 export type DocumentProcessingError =
   | 'invalid_pdf'
   | 'no_extractable_text'
@@ -220,7 +220,7 @@ export type CareDocument = {
   title: string
   category: DocumentCategory
   fileName: string
-  mimeType: 'application/pdf'
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png'
   sizeBytes: number
   uploadedBy: string | null
   uploadedAt: string

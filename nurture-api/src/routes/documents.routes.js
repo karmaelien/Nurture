@@ -40,7 +40,8 @@ module.exports = function createDocumentRouter({ db = require('../config/db'), e
       await scope.checkSharing(body.sharing);
       return scope.create(body, req.file);
     });
-    const processed = await indexing.process(req.params.circleId, req.user, document.id);
+    const processed = document.mimeType === 'application/pdf'
+      ? await indexing.process(req.params.circleId, req.user, document.id) : document;
     res.status(201).json({ document: processed });
   });
   router.get('/:documentId', async (req, res) => {

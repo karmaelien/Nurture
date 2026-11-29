@@ -4,7 +4,8 @@
 The panels stack on smaller screens. Circle selection follows the Dashboard and Expenses
 URL parameter. Shared navigation lives in `AppHeader`, rendered once by `AppLayout`.
 
-Uploads accept text PDFs only, up to 10 MiB. The page supports title/filename filters,
+Uploads accept PDFs, JPEGs and PNGs, up to 10 MiB. Images are stored and previewed
+without extraction or embeddings; their processing status is `not_applicable`. The page supports title/filename filters,
 preview/download, metadata/sharing edits, deletion, processing status and retry.
 Uploaders and current owners manage documents; other authorized members have read-only
 access. Metadata edits use optimistic version checks to prevent stale permission changes.
@@ -26,9 +27,11 @@ database transactions. The document remains viewable/downloadable if processing 
 - Embeddings: OpenAI `text-embedding-3-small`, explicitly 1,536 dimensions, batches of 16.
 - Limits: 100 pages, 200,000 extracted characters, 200 chunks, 60-second processing
   deadline; provider calls time out at 20 seconds with no hidden SDK retries.
-- Status: `pending`, `processing`, `ready`, `failed`, plus a safe error code.
+- Status: `pending`, `processing`, `ready`, `failed`, plus a safe error code;
+  images use `not_applicable` and cannot be sent to the processing endpoint.
 - Chunks publish atomically. Retries replace chunks instead of appending duplicates.
-  Ready documents return unchanged without another embedding call.
+  Managers can use **Reprocess PDF** on ready PDFs to regenerate embeddings and replace
+  their chunks. Reprocessing makes another embedding API call.
 - A database claim rejects overlapping attempts. After two minutes an abandoned claim
   becomes retryable; attempt tokens stop older work from overwriting a newer attempt.
 - Title/category/sharing edits never re-embed or change processing status. Processing
@@ -49,7 +52,7 @@ check is not a full parser or malware scan; actual parsing happens during indexi
 3. Apply migrations with `npm run migrate:up`. The new
    `1795900000000_document-ingestion.sql` migration upgrades existing databases and
    also runs on fresh installations. Existing PDFs start pending and can be processed
-   manually. The database and upload API accept PDFs only.
+   manually. This migration also supports the `not_applicable` status for JPEG/PNG uploads.
 4. Run `npm run dev`. The document router is mounted in `src/routes/circles.routes.js` behind `authenticate`.
    No second process is needed.
 5. For local frontend integration, set `VITE_USE_MOCKS=false` in `client/.env.local`

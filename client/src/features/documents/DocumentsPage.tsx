@@ -53,13 +53,16 @@ function FilePreview({ circleId, document }: { circleId: string; document: CareD
     )
   return (
     <div className="space-y-3">
-      {url && (
-        <iframe
-          src={url}
-          title={`Preview of ${document.title}`}
-          className="h-80 w-full rounded-control border border-line bg-wash"
-        />
-      )}
+      {url &&
+        (document.mimeType.startsWith('image/') ? (
+          <img src={url} alt={document.title} className="max-h-80 w-full rounded-control object-contain" />
+        ) : (
+          <iframe
+            src={url}
+            title={`Preview of ${document.title}`}
+            className="h-80 w-full rounded-control border border-line bg-wash"
+          />
+        ))}
       <p className="text-small text-muted">If the preview is unavailable in your browser, open or download the file.</p>
       {url && (
         <div className="flex flex-wrap gap-4">
@@ -75,6 +78,7 @@ function FilePreview({ circleId, document }: { circleId: string; document: CareD
   )
 }
 const processingLabels: Record<DocumentProcessingStatus, string> = {
+  not_applicable: 'Image · Not included in AI search',
   pending: 'Not processed',
   processing: 'Processing for search…',
   ready: 'Ready for search',
@@ -148,11 +152,17 @@ function DocumentDetails({
         {document.processingError && (
           <p className="text-small text-muted">{processingMessages[document.processingError]}</p>
         )}
-        {document.canManage && ['pending', 'failed'].includes(document.processingStatus) && (
-          <Button variant="secondary" loading={processing} onClick={() => void process()}>
-            {document.processingStatus === 'failed' ? 'Retry processing' : 'Process for search'}
-          </Button>
-        )}
+        {document.canManage &&
+          document.mimeType === 'application/pdf' &&
+          ['pending', 'failed', 'ready'].includes(document.processingStatus) && (
+            <Button variant="secondary" loading={processing} onClick={() => void process()}>
+              {document.processingStatus === 'ready'
+                ? 'Reprocess PDF'
+                : document.processingStatus === 'failed'
+                  ? 'Retry processing'
+                  : 'Process for search'}
+            </Button>
+          )}
         {document.processingStatus === 'processing' && (
           <Button variant="secondary" onClick={() => void refresh()}>
             Refresh processing status
@@ -319,9 +329,11 @@ function CircleDocuments({ circle }: { circle: CircleSummary }) {
               setSelected(result.document.id)
               setUpload(false)
               setNotice(
-                result.document.processingStatus === 'ready'
-                  ? 'Document uploaded and ready for search.'
-                  : 'Document uploaded. Check its processing status below.',
+                result.document.processingStatus === 'not_applicable'
+                  ? 'Image uploaded. Images are not included in AI search.'
+                  : result.document.processingStatus === 'ready'
+                    ? 'Document uploaded and ready for search.'
+                    : 'Document uploaded. Check its processing status below.',
               )
             }}
           />

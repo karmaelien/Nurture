@@ -55,7 +55,8 @@ module.exports = function documentModel(db) {
           },
           async claimProcessing(id) {
             const row = await find(id, true);
-            if (row.processing_status === 'ready') return { document: wire(row) };
+            if (row.mime_type !== 'application/pdf')
+              throw httpError(415, 'unsupported_file_type', 'Images are stored without RAG processing.');
             if (row.processing_status === 'processing' && !interrupted(row))
               throw httpError(409, 'document_processing', 'This document is already processing. Refresh its status shortly.');
             const token = randomUUID();
@@ -82,8 +83,8 @@ module.exports = function documentModel(db) {
               ORDER BY d.uploaded_at DESC,d.id`, [circleId, user.id, owner, query.recipientId ?? null, query.category ?? null, query.search ?? null])).rows.map(wire);
           },
           async create(body, file) {
-            const row = (await tx.query(`INSERT INTO care_documents(circle_id,recipient_id,title,category,file_name,mime_type,size_bytes,file_bytes,uploaded_by,sharing_mode)
-              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, [circleId, body.recipientId, body.title, body.category, file.originalname, file.mimetype, file.size, file.buffer, user.id, body.sharing.mode])).rows[0];
+            const row = (await tx.query(`INSERT INTO care_documents(circle_id,recipient_id,title,category,file_name,mime_type,size_bytes,file_bytes,uploaded_by,sharing_mode,processing_status)
+              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,CASE WHEN $6 = 'application/pdf' THEN 'pending' ELSE 'not_applicable' END) RETURNING id`, [circleId, body.recipientId, body.title, body.category, file.originalname, file.mimetype, file.size, file.buffer, user.id, body.sharing.mode])).rows[0];
             await grants(row.id, body.sharing);
             return wire(await find(row.id));
           },

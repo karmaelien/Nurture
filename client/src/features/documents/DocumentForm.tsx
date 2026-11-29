@@ -93,7 +93,7 @@ export function DocumentForm({
             <input
               aria-label="File"
               type="file"
-              accept="application/pdf,.pdf"
+              accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
               className="max-w-full rounded-control border border-field p-2"
               onChange={(e) => {
                 const chosen = e.target.files?.[0]
@@ -101,7 +101,7 @@ export function DocumentForm({
                 if (!title && chosen) setTitle(chosen.name.replace(/\.[^.]+$/, ''))
               }}
             />
-            <span className="text-small text-muted">Text PDF · Maximum 10 MiB</span>
+            <span className="text-small text-muted">PDF, JPEG or PNG · Maximum 10 MiB</span>
           </label>
         )}
         <TextField
@@ -174,7 +174,7 @@ export function DocumentForm({
       </fieldset>
       {!document && (
         <p className="text-small text-muted">
-          Text PDFs only, up to 10 MiB and 100 pages. Scanned documents are not supported. Processing may take a minute.
+          PDF, JPEG or PNG, up to 10 MiB. Only text PDFs are processed for search (up to 100 pages). Images are stored for viewing and download only.
           If the connection drops, refresh the document list before uploading again.
         </p>
       )}

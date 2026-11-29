@@ -217,6 +217,21 @@ test('indexes actual PDF pages into pgvector without re-embedding metadata edits
 
 });
 
+test('explicitly reprocesses ready PDFs and replaces chunks without duplicates', async () => {
+  const doc = await create();
+  const before = (await db.query('SELECT id FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index', [doc.id])).rows;
+  const calls = embeddingCalls;
+  await auth(request(app).post(`${route()}/${doc.id}/process`), reader).expect(403);
+  assert.equal(embeddingCalls, calls);
+  const result = await auth(request(app).post(`${route()}/${doc.id}/process`)).expect(200);
+  assert.equal(result.body.document.processingStatus, 'ready');
+  assert.equal(result.body.document.version, doc.version);
+  assert.ok(embeddingCalls > calls);
+  const after = (await db.query('SELECT id FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index', [doc.id])).rows;
+  assert.equal(after.length, before.length);
+  assert.notDeepEqual(after, before);
+});
+
 test('provider and database failures retain the original and retries publish without duplicate chunks', async () => {
   failEmbedding = true;
   const doc = await create();
@@ -239,14 +254,13 @@ test('provider and database failures retain the original and retries publish wit
   assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '1');
 });
 
-test('malformed and text-free PDFs are saved but are not searchable; images are rejected', async () => {
+test('malformed and text-free PDFs are saved but are not searchable', async () => {
   for (const [bytes, code] of [[Buffer.from('%PDF-invalid'), 'invalid_pdf'], [pdfFixture(['']), 'no_extractable_text']]) {
     const result = await upload(metadata(), bytes).expect(201);
     assert.equal(result.body.document.processingStatus, 'failed');
     assert.equal(result.body.document.processingError, code);
   }
   assert.equal(embeddingCalls, 0);
-  await upload(metadata(), Buffer.from('89504e470d0a1a0a', 'hex'), 'image/png').expect(415);
   assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '0');
 });
 
@@ -297,6 +311,20 @@ test('deleting a document during processing does not recreate it', async () => {
     await auth(request(app).delete(`${route()}/${doc.id}`)).expect(204);
   } finally { release(); }
   assert.equal((await uploading).status, 404);
+  assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '0');
+});
+
+test('images persist and download without entering the RAG pipeline', async () => {
+  for (const [mime, signature] of [['image/png', '89504e470d0a1a0a'], ['image/jpeg', 'ffd8ff']]) {
+    const bytes = Buffer.from(signature, 'hex');
+    const { document } = (await upload(metadata(), bytes, mime).expect(201)).body;
+    assert.equal(document.processingStatus, 'not_applicable');
+    assert.equal(document.processingError, null);
+    assert.deepEqual((await auth(request(app).get(`${route()}/${document.id}/file`), reader).expect(200)).body, bytes);
+    await auth(request(app).post(`${route()}/${document.id}/process`)).expect(415);
+    await auth(request(app).post(`${route()}/${document.id}/process`), reader).expect(403);
+  }
+  assert.equal(embeddingCalls, 0);
   assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '0');
 });
 

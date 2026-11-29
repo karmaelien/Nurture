@@ -167,7 +167,7 @@ type DocumentSharing =
   | { mode: 'circle'; memberIds: [] }
   | { mode: 'selected'; memberIds: string[] }
 
-type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed'
+type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed' | 'not_applicable'
 type DocumentProcessingError =
   | 'invalid_pdf' | 'no_extractable_text' | 'document_too_large'
   | 'embedding_not_configured' | 'embedding_unavailable' | 'processing_timeout'
@@ -184,7 +184,7 @@ type CareDocument = {
   title: string
   category: DocumentCategory
   fileName: string // original filename, for display only
-  mimeType: 'application/pdf'
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png'
   sizeBytes: number
   uploadedBy: string | null // null if the uploader's account was deleted
   uploadedAt: string
@@ -654,8 +654,8 @@ No body. Deletes the expense. A missing or already-deleted expense returns `404`
 ### Documents
 
 The backend router is mounted in the shared server behind session authentication.
-Documents belong to one recipient and its circle. Uploads accept one non-empty text PDF,
-up to 10 MiB (10,485,760 bytes). Images and OCR are not supported. AI answer generation
+Documents belong to one recipient and its circle. Uploads accept one non-empty PDF, JPEG or PNG,
+up to 10 MiB (10,485,760 bytes). Images are stored without ingestion; OCR is not supported. AI answer generation
 is a separate feature; these endpoints prepare and store chunks for a teammate’s RAG implementation.
 The browser mock simulates processing without calling OpenAI.
 
@@ -719,7 +719,8 @@ descending, then ID ascending. No pagination in the initial version.
 
 Multipart body: `file` (one binary file) and `metadata` (JSON-encoded `CreateDocumentRequest`).
 The server generates the ID, uploader, upload time, and file metadata. Metadata, bytes,
-and sharing grants commit together first. Then the request awaits PDF extraction,
+and sharing grants commit together first. Images return immediately with
+`processingStatus: not_applicable` and no chunks or embeddings. For PDFs, the request awaits extraction,
 chunking and embeddings outside that transaction; there is no background worker.
 Return `201` with the saved document whether indexing succeeds (`ready`) or fails
 (`failed` with a safe `processingError`). Indexing failure never rolls back the original.
@@ -802,7 +803,9 @@ deletion rolls back and can be retried. A missing or already-deleted document re
 #### `POST /api/circles/:circleId/documents/:documentId/process`
 
 No body. Uploader or circle owner only. Processes a pending/failed PDF synchronously.
-A ready document returns unchanged, without another embedding call. An active attempt
+Images return `415 unsupported_file_type` and never enter the RAG pipeline.
+A ready PDF is reprocessed on explicit request, regenerating embeddings and atomically
+replacing its chunks. Metadata edits do not trigger processing. An active attempt
 returns `409 document_processing`. After two minutes an interrupted attempt is shown
 as failed with `processing_interrupted` and may be retried. Attempt tokens prevent an
 old attempt from overwriting a newer retry. No automatic retry runs after a server restart.
@@ -813,6 +816,7 @@ old attempt from overwriting a newer retry. No automatic retry runs after a serv
 | 403 | `document_manager_only` |
 | 404 | `not_found` |
 | 409 | `document_processing` |
+| 415 | `unsupported_file_type` (images) |
 | 500 | `internal_error` |
 
 ## Planned next

@@ -1,14 +1,10 @@
 -- Up Migration
 CREATE EXTENSION IF NOT EXISTS vector;
 ALTER TABLE care_documents
-  ADD COLUMN processing_status text NOT NULL DEFAULT 'pending' CHECK (processing_status IN ('pending','processing','ready','failed')),
+  ADD COLUMN processing_status text NOT NULL DEFAULT 'pending' CHECK (processing_status IN ('pending','processing','ready','failed','not_applicable')),
   ADD COLUMN processing_error text,
   ADD COLUMN processing_started_at timestamptz,
   ADD COLUMN processing_token uuid;
-
-ALTER TABLE care_documents
-  DROP CONSTRAINT care_documents_mime_type_check,
-  ADD CONSTRAINT care_documents_mime_type_check CHECK (mime_type = 'application/pdf');
 
 CREATE TABLE document_chunks (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -29,7 +25,4 @@ ALTER TABLE care_documents
   DROP COLUMN processing_started_at,
   DROP COLUMN processing_error,
   DROP COLUMN processing_status;
-ALTER TABLE care_documents
-  DROP CONSTRAINT care_documents_mime_type_check,
-  ADD CONSTRAINT care_documents_mime_type_check CHECK (mime_type IN ('application/pdf','image/jpeg','image/png'));
 -- Keep the shared vector extension installed.
