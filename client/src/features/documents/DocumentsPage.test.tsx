@@ -130,7 +130,10 @@ it('accepts PDFs and images and displays PDF processing progress during the requ
   const user = userEvent.setup()
   await waitFor(() => expect(screen.getByRole('button', { name: '+ Upload document' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: '+ Upload document' }))
-  expect(screen.getByLabelText('File')).toHaveAttribute('accept', 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png')
+  expect(screen.getByLabelText('File')).toHaveAttribute(
+    'accept',
+    'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png',
+  )
   await user.upload(screen.getByLabelText('File'), new File(['%PDF-test'], 'report.pdf', { type: 'application/pdf' }))
   await user.click(screen.getByRole('button', { name: 'Upload document' }))
   expect(screen.getByRole('button', { name: 'Uploading and processing…' })).toBeDisabled()
