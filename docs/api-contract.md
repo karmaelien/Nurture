@@ -212,6 +212,30 @@ type CreateDocumentRequest = {
 
 // At least one field; a supplied sharing object replaces the entire sharing rule.
 type UpdateDocumentRequest = { version: number } & Partial<Pick<CreateDocumentRequest, 'title' | 'category' | 'sharing'>>
+
+// One earlier message in the conversation. The server keeps no conversation; the client sends it.
+type AssistantTurn = {
+  role: 'user' | 'assistant'
+  text: string // 1-2,000 characters
+}
+
+type AskAssistantRequest = {
+  question: string // trimmed, 1-500 characters
+  recipientId: string | null // limit the answer to one person in the circle; null for everyone
+  history: AssistantTurn[] // up to the last 10 turns, oldest first; [] for a new conversation
+}
+
+// A record an answer was based on. The client links each kind to its page.
+type AssistantSource = {
+  kind: 'appointment' | 'task' | 'medication' | 'expense' | 'document' | 'recipient'
+  id: string
+  label: string // short text to show, such as "Annual checkup · Dec 3"
+}
+
+type AssistantAnswer = {
+  text: string // plain text, may contain line breaks; never HTML or markdown
+  sources: AssistantSource[] // [] when the answer isn't based on any record
+}
 ```
 
 A new user has `circles: []`. The client sends them through setup: their own profile (`PATCH /api/users/me`), then their first circle and recipient (`POST /api/circles`).
@@ -882,6 +906,26 @@ old attempt from overwriting a newer retry. No automatic retry runs after a serv
 | 415 | `unsupported_file_type` (images) |
 | 500 | `internal_error` |
 
+### Assistant
+
+#### `POST /api/circles/:circleId/assistant/questions`
+
+Any member can ask a question about the circle in plain text. Body: `AskAssistantRequest`. The answer comes back in one response, with no streaming. The server keeps no conversation, so the client sends recent turns in `history` for follow-up questions like "and after that?". The client gives up after 30 seconds.
+
+- Answer only from data the asking user can already see: this circle's records, and only documents shared with them (see [RAG handoff](rag-handoff.md)). Take the user from the session, never from the body.
+- When `recipientId` is set, answer about that person only.
+- Every source must be a record in this circle that the user can open.
+- When the records don't answer the question, say so in `text` and return `sources: []`. That's a normal `200`, not an error.
+- Don't give medical advice. The client shows a note that answers can be wrong.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ answer: AssistantAnswer }` |
+| 400 | `validation_error` |
+| 404 | `not_found` (also when `recipientId` isn't in this circle) |
+| 429 | `rate_limited` (too many questions; the message says when to try again) |
+| 503 | `assistant_unavailable` (the model provider is down or not configured) |
+
 ## Patient Assistance
 
 Staged behind `ENABLE_ASSISTANCE_API=true`, authenticated under
@@ -918,7 +962,7 @@ These aren't part of this contract yet, but the model is built for them:
 - **Task activation:** migrate and enable the staged PostgreSQL task API alongside real authentication/family endpoints. Task CRUD, repeating schedules, and in-page reminders are implemented; background task notification delivery remains future work.
 - **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
 - **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
-- **Document assistance:** source-linked AI answers/summaries and extracted care actions with user review. Text extraction and vector storage are implemented; retrieval and answer generation are left to teammates.
+- **Document assistance:** summaries and extracted care actions with user review. Text extraction and vector storage are implemented, and the [assistant](#post-apicirclescircleidassistantquestions) defines how answers and their sources reach the client; retrieval and answer generation are left to teammates.
 - **Other resources:** messages and budgets. Document lists are only needed on the dashboard if a recent-documents section is added.
 - **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
 
