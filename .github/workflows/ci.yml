@@ -45,7 +45,7 @@ jobs:
         shell: bash
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: nurture
           POSTGRES_PASSWORD: nurture
@@ -103,7 +103,7 @@ jobs:
       - name: Expense tests
         run: node --test tests/expenses/expenses.integration.test.cjs | tee "$RUNNER_TEMP/expenses.log"
       - name: Document tests
-        run: node --test tests/documents/documents.integration.test.cjs | tee "$RUNNER_TEMP/documents.log"
+        run: node --test tests/documents/*.test.cjs | tee "$RUNNER_TEMP/documents.log"
       - name: Fail if any suite skipped tests
         run: |
           for log in "$RUNNER_TEMP"/*.log; do

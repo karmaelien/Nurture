@@ -174,8 +174,8 @@ export function DocumentForm({
       </fieldset>
       {!document && (
         <p className="text-small text-muted">
-          PDF, JPEG or PNG, up to 10 MiB. Only text PDFs are processed for search (up to 100 pages). Images are stored for viewing and download only.
-          If the connection drops, refresh the document list before uploading again.
+          PDF, JPEG or PNG, up to 10 MiB. Only text PDFs are processed for search (up to 100 pages). Images are stored
+          for viewing and download only. If the connection drops, refresh the document list before uploading again.
         </p>
       )}
       {error && <Alert tone="danger">{error}</Alert>}
