@@ -72,3 +72,26 @@ it('rejects stale edits instead of restoring revoked sharing', async () => {
   expect(saved.title).toBe(original.title)
   expect(saved.sharing.memberIds).toEqual([])
 })
+
+it('only managers can retry processing', async () => {
+  await loginDaniel()
+  await expect(documentsApi.process('c_demo', 'doc_demo_0')).rejects.toMatchObject({ status: 403 })
+  await expect(documentsApi.process('c_demo', 'doc_demo_2')).rejects.toMatchObject({ status: 404 })
+  setToken((await authApi.login(DEMO_ACCOUNT)).token)
+  const result = await documentsApi.process('c_demo', 'doc_demo_0')
+  expect(result.document.processingStatus).toBe('ready')
+  expect(result.document.version).toBe(1)
+})
+
+it('stores images without search processing and rejects processing attempts', async () => {
+  const file = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'photo.png', { type: 'image/png' })
+  const { document } = await documentsApi.upload('c_demo', file, {
+    recipientId: 'r_rose',
+    title: 'Photo',
+    category: 'medical',
+    sharing: { mode: 'circle', memberIds: [] },
+  })
+  expect(document.processingStatus).toBe('not_applicable')
+  expect((await documentsApi.file('c_demo', document.id)).size).toBe(file.size)
+  await expect(documentsApi.process('c_demo', document.id)).rejects.toMatchObject({ status: 415 })
+})
