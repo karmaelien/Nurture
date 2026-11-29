@@ -1,7 +1,7 @@
 import { HttpResponse } from 'msw'
 import { http } from './http.ts'
 import { z } from 'zod'
-import type { CareDocument } from '../api/types.ts'
+import type { CareDocument, CircleDetail } from '../api/types.ts'
 import { createDocumentSchema, documentFileError, updateDocumentSchema } from '../features/documents/schemas.ts'
 import { readDb } from './db.ts'
 import { bearerToken, error, unauthorized } from './responses.ts'
@@ -81,11 +81,22 @@ function access(request: Request, circleId: string) {
   const circle = db.circles.find((c) => c.id === circleId && c.members.some((m) => m.user.id === userId))
   if (!circle) return { failure: missing() }
   seed()
+  return { circle, userId, ...permissions(circle, userId) }
+}
+function permissions(circle: CircleDetail, userId: string) {
   const owner = circle.members.some((m) => m.user.id === userId && m.role === 'owner')
   const canManage = (d: CareDocument) => owner || d.uploadedBy === userId
   const canRead = (d: CareDocument) =>
     canManage(d) || d.sharing.mode === 'circle' || d.sharing.memberIds.includes(userId)
-  return { circle, userId, canManage, canRead }
+  return { canManage, canRead }
+}
+/** The circle's documents this member may open, for other mock features such as the assistant. */
+export function readableMockDocuments(circle: CircleDetail, userId: string): CareDocument[] {
+  seed()
+  const { canRead } = permissions(circle, userId)
+  return [...records.values()]
+    .filter((record) => record.circleId === circle.id && canRead(record.document))
+    .map((record) => record.document)
 }
 async function handle(request: Request, circleId: string, id?: string, file = false, process = false) {
   const context = access(request, circleId)
