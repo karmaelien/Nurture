@@ -30,32 +30,6 @@ exports.list = async (req, res, next) => {
 // Sent whether or not the email has an account, so this endpoint can't be used to find out who uses Nurture.
 const ADDED = { message: "If that email belongs to a Nurture account, they're now in this circle." };
 
-// POST /api/circles/:circleId/members
-exports.add = async (req, res, next) => {
-  try {
-    const parsed = addSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw httpError(400, 'validation_error',
-        "Provide the person's account email and a role.");
-    }
-    const { email, role } = parsed.data;
-
-    const user = await User.findByEmail(email);
-    if (!user) return res.status(201).json(ADDED);
-
-    await Member.create({
-      circleId: req.circleId,
-      userId: user.id,
-      displayName: user.username,
-      role,
-    });
-
-    res.status(201).json(ADDED);
-  } catch (err) {
-    next(err);
-  }
-};
-
 // DELETE /api/circles/:circleId/members/:userId
 exports.remove = async (req, res, next) => {
   try {
