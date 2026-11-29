@@ -1,10 +1,19 @@
-import { beforeEach, expect, it } from 'vitest'
+import { afterAll, beforeEach, expect, it, vi } from 'vitest'
+import { File as NodeFile } from 'node:buffer'
+import { FormData as NodeFormData, Request as NodeRequest } from 'undici'
 import { authApi } from '../../api/auth.ts'
 import { documentsApi } from '../../api/documents.ts'
 import { request } from '../../api/client.ts'
 import { setToken } from '../../api/token.ts'
 import { DEMO_ACCOUNT, readDb, writeDb } from '../../mocks/db.ts'
 import { createDocumentSchema } from './schemas.ts'
+
+// Install matching multipart constructors before MSW starts for this test file.
+// jsdom File/FormData mixed with Node Request cannot round-trip binary uploads.
+vi.stubGlobal('File', NodeFile)
+vi.stubGlobal('FormData', NodeFormData)
+vi.stubGlobal('Request', NodeRequest)
+afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(async () => {
   setToken((await authApi.login(DEMO_ACCOUNT)).token)

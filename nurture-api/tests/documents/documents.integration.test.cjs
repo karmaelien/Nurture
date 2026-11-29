@@ -250,7 +250,7 @@ test('provider and database failures retain the original and retries publish wit
   assert.equal(retry.body.document.version, 1); // Processing is separate from metadata edit versions.
   const calls = embeddingCalls;
   await auth(request(app).post(`${route()}/${doc.id}/process`)).expect(200);
-  assert.equal(embeddingCalls, calls);
+  assert.equal(embeddingCalls, calls + 1); // Explicit reprocessing regenerates embeddings.
   assert.equal((await db.query('SELECT count(*) FROM document_chunks')).rows[0].count, '1');
 });
 

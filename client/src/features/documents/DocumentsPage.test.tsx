@@ -112,7 +112,7 @@ it('shows failed processing, preserves preview access, and retries without re-up
   expect(screen.getByRole('complementary', { name: 'Document details' })).toHaveTextContent('Ready for search')
 })
 
-it('accepts PDF uploads only and displays processing progress during the request', async () => {
+it('accepts PDFs and images and displays PDF processing progress during the request', async () => {
   const { documentsApi } = await import('../../api/documents.ts')
   const { server } = await import('../../test/setup.ts')
   const { http, HttpResponse, delay } = await import('msw')
@@ -130,7 +130,7 @@ it('accepts PDF uploads only and displays processing progress during the request
   const user = userEvent.setup()
   await waitFor(() => expect(screen.getByRole('button', { name: '+ Upload document' })).toBeEnabled())
   await user.click(screen.getByRole('button', { name: '+ Upload document' }))
-  expect(screen.getByLabelText('File')).toHaveAttribute('accept', 'application/pdf,.pdf')
+  expect(screen.getByLabelText('File')).toHaveAttribute('accept', 'application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png')
   await user.upload(screen.getByLabelText('File'), new File(['%PDF-test'], 'report.pdf', { type: 'application/pdf' }))
   await user.click(screen.getByRole('button', { name: 'Upload document' }))
   expect(screen.getByRole('button', { name: 'Uploading and processing…' })).toBeDisabled()
