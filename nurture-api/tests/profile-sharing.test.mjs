@@ -87,7 +87,7 @@ describe('who can see your profile', () => {
 
   it('people in a circle with you see your phone and time zone', async () => {
     const { ann, ben, circle } = await sharedSetup();
-    await addMember(ann.token, circle.id, ben.email);
+    await addMember(ann.token, circle.id, ben);
 
     const detail = await getCircle(ben.token, circle.id);
     const list = await api('get', `/api/circles/${circle.id}/members`, { token: ben.token });
@@ -106,7 +106,7 @@ describe('who can see your profile', () => {
 
   it('a removed member stops seeing it straight away', async () => {
     const { ann, ben, circle } = await sharedSetup();
-    await addMember(ann.token, circle.id, ben.email);
+    await addMember(ann.token, circle.id, ben);
     expect((await getCircle(ben.token, circle.id)).status).toBe(200);
 
     await api('delete', `/api/circles/${circle.id}/members/${ben.user.id}`, { token: ann.token });
@@ -117,9 +117,9 @@ describe('who can see your profile', () => {
   it("members of one circle can't learn about your other circles", async () => {
     const { ann, ben, circle } = await sharedSetup();
     const cat = await register('Cat');
-    await addMember(ann.token, circle.id, ben.email);
+    await addMember(ann.token, circle.id, ben);
     const second = await createCircle(ann.token, { name: 'Second circle', recipient: { name: 'Frank' } });
-    await addMember(ann.token, second.id, cat.email);
+    await addMember(ann.token, second.id, cat);
 
     const asBen = JSON.stringify((await getCircle(ben.token, circle.id)).body);
     const bensSession = await getMe(ben.token);
@@ -132,7 +132,7 @@ describe('who can see your profile', () => {
 
   it('never exposes password hashes, tokens, or admin flags', async () => {
     const { ann, ben, circle } = await sharedSetup();
-    await addMember(ann.token, circle.id, ben.email);
+    await addMember(ann.token, circle.id, ben);
 
     const responses = [
       await getCircle(ben.token, circle.id),
@@ -215,7 +215,7 @@ describe('relationship labels in shared views', () => {
     const ann = await register('Ann');
     const ben = await register('Ben');
     const circle = await createCircle(ann.token, { recipient: { relationship: 'grandparent' } });
-    await addMember(ann.token, circle.id, ben.email);
+    await addMember(ann.token, circle.id, ben);
     const recipientId = circle.recipients[0].id;
 
     const res = await getCircle(ben.token, circle.id);

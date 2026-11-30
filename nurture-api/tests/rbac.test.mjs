@@ -8,7 +8,7 @@ beforeEach(async () => {
   member = await register('Member');
   outsider = await register('Outsider');
   circle = await createCircle(owner.token);
-  await addMember(owner.token, circle.id, member.email);
+  await addMember(owner.token, circle.id, member);
 });
 
 describe('circle creation', () => {
@@ -33,7 +33,7 @@ describe('people outside a circle', () => {
     ['view the circle', 'get', () => `/api/circles/${circle.id}`, undefined],
     ['list its members', 'get', () => `/api/circles/${circle.id}/members`, undefined],
     ['rename it', 'patch', () => `/api/circles/${circle.id}`, { name: 'Taken' }],
-    ['add a member', 'post', () => `/api/circles/${circle.id}/members`, { email: 'x@example.test', role: 'member' }],
+    ['invite someone', 'post', () => `/api/circles/${circle.id}/invites`, { email: 'x@example.test' }],
     ['add a recipient', 'post', () => `/api/circles/${circle.id}/recipients`, recipientInput()],
   ])('get 404 when they try to %s', async (_label, method, path, body) => {
     const res = await api(method, path(), { token: outsider.token, body });
@@ -79,7 +79,7 @@ describe('members', () => {
 
   it.each([
     ['rename the circle', 'patch', () => `/api/circles/${circle.id}`, () => ({ name: 'Taken' })],
-    ['add a member', 'post', () => `/api/circles/${circle.id}/members`, () => ({ email: outsider.email, role: 'member' })],
+    ['invite someone', 'post', () => `/api/circles/${circle.id}/invites`, () => ({ email: outsider.email })],
     ['remove a member', 'delete', () => `/api/circles/${circle.id}/members/${owner.user.id}`, () => undefined],
   ])('get 403 when they try to %s', async (_label, method, path, body) => {
     const res = await api(method, path(), { token: member.token, body: body() });
@@ -97,37 +97,38 @@ describe('owners', () => {
     expect(res.body.circle.name).toBe('Renamed');
   });
 
-  it('can only add people as members, never as owners', async () => {
-    const res = await api('post', `/api/circles/${circle.id}/members`, {
-      token: owner.token,
-      body: { email: outsider.email, role: 'owner' },
-    });
+  it('can only bring people in as members, never as owners', async () => {
+    await addMember(owner.token, circle.id, outsider);
 
-    expect(res.status).toBe(400);
+    const res = await api('get', `/api/circles/${circle.id}`, { token: outsider.token });
+    expect(res.status).toBe(200);
+    expect(res.body.circle.role).toBe('member');
   });
 
   it('get the same response for an email with no account, so it reveals nothing', async () => {
-    const add = (email) => api('post', `/api/circles/${circle.id}/members`, {
+    const invite = (email) => api('post', `/api/circles/${circle.id}/invites`, {
       token: owner.token,
-      body: { email, role: 'member' },
+      body: { email },
     });
 
-    const real = await add(outsider.email);
-    const unknown = await add('nobody-here@example.test');
+    const real = await invite(outsider.email);
+    const unknown = await invite('nobody-here@example.test');
 
+    expect(real.status).toBe(201);
     expect(unknown.status).toBe(real.status);
     expect(unknown.body).toEqual(real.body);
-    expect(JSON.stringify(unknown.body)).not.toContain('user_not_found');
   });
 
-  it('get a 409 when adding someone who is already a member', async () => {
-    const res = await api('post', `/api/circles/${circle.id}/members`, {
+  it('can invite someone who is already a member without changing their membership', async () => {
+    const res = await api('post', `/api/circles/${circle.id}/invites`, {
       token: owner.token,
-      body: { email: member.email, role: 'member' },
+      body: { email: member.email },
     });
+    expect(res.status).toBe(201);
 
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('already_member');
+    const view = await api('get', `/api/circles/${circle.id}`, { token: member.token });
+    expect(view.body.circle.role).toBe('member');
+    expect(view.body.circle.members.filter((m) => m.user.id === member.user.id)).toHaveLength(1);
   });
 
   it('cannot remove themselves', async () => {
