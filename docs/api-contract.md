@@ -114,22 +114,33 @@ type Appointment = {
 
 type MedicationOccurrence = {
   id: string; // unique to this occurrence
+  version: number; // required when changing status; stale versions return 409
   medicationId: string;
+  medicationStoppedAt?: string | null; // range response metadata; suppresses reminders
   recipientId: string;
   name: string;
   dosage: string; // display text supplied by the care-management feature
   scheduledAt: string; // UTC timestamp
   status: "pending" | "completed";
+  takenAt?: string | null; // time marked taken; null after undo; absent on older records
+  overdueAfterMinutes?: number; // pending-dose display grace period; defaults to 30
+  reminderBeforeMinutes?: number | null; // 0–1440 minutes before; null/omitted disables
 };
 
 type CareTask = {
   id: string;
+  version: number; // starts at 1; required for status updates
   recipientId: string;
   title: string;
   dueAt: string | null; // UTC timestamp, or no due date
   assignedCaregiverId: string | null;
   status: "pending" | "completed";
   completedAt: string | null; // non-null exactly when status is completed
+  seriesId?: string;
+  seriesVersion?: number;
+  seriesStoppedAt?: string | null;
+  seriesTitle?: string;
+  seriesDescription?: string;
 };
 
 type ExpenseCategory =
@@ -156,10 +167,17 @@ type DocumentSharing =
   | { mode: 'circle'; memberIds: [] }
   | { mode: 'selected'; memberIds: string[] }
 
+type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed' | 'not_applicable'
+type DocumentProcessingError =
+  | 'invalid_pdf' | 'no_extractable_text' | 'document_too_large'
+  | 'embedding_not_configured' | 'embedding_unavailable' | 'processing_timeout'
+  | 'processing_interrupted' | 'processing_failed'
 // JSON metadata returned by the API. The actual file is stored separately from
 // these response fields in care_documents.file_bytes (PostgreSQL BYTEA).
 // File bytes are returned only by GET /documents/:documentId/file under the circle path.
 type CareDocument = {
+  processingStatus: DocumentProcessingStatus
+  processingError: DocumentProcessingError | null
   version: number // required on edits; increments after every successful update
   id: string
   recipientId: string
@@ -329,6 +347,24 @@ The body must also include `version`: the `Recipient.version` the edit is based 
 | 404    | `not_found` (also when the recipient isn't in this circle)                                    |
 | 409    | `edit_conflict`, plus `recipient: Recipient` with the current details: `{ error, recipient }` |
 
+### Medication notification subscriptions (real backend)
+
+Mounted at `/api/medication-notifications` when `ENABLE_MEDICATIONS_API=true`.
+Every endpoint requires authentication. There is no mock background push service.
+
+| Method/path | Body | Success |
+| --- | --- | --- |
+| `GET /config` | None | `{ enabled, publicKey }`; private VAPID keys are never returned |
+| `POST /subscription/status` | `{ endpoint }` | `{ enabled }` for the signed-in user's subscription |
+| `POST /subscription` | Browser `PushSubscription.toJSON()` | `204`; saves or transfers this browser endpoint to the signed-in user |
+| `DELETE /subscription` | `{ endpoint }` | `204`; removes only the signed-in user's matching endpoint |
+
+Subscriptions require supported HTTPS browser push endpoints, a 65-byte P-256 key,
+a 16-byte authentication secret, and a nullable expiration timestamp. Invalid input
+returns 400. Creation returns 503 when push is not configured. Opt-in is per browser
+and covers the user's current families; membership and pending dose state are checked
+again at delivery. See [notification setup and delivery behavior](medications.md#closed-app-notifications).
+
 ### Care resources
 
 These read-only endpoints are specified for the initial dashboard; implementation is pending.
@@ -373,12 +409,30 @@ Accepts either the same fields as creation (preserving completion status) or `{ 
 
 Removes the appointment and returns `204`. Appointment writes require circle membership and return `400` for invalid input or `404` for unavailable records.
 
+#### Medication definitions
+
+The medication page currently implements `GET` and `POST /api/circles/:circleId/medications`,
+and `PATCH`/`DELETE /api/circles/:circleId/medications/:medicationId`. Browser mocks are
+the default. The PostgreSQL router implements the same contract and is mounted behind
+authentication when `ENABLE_MEDICATIONS_API=true`. The definition, schedule, version-checking,
+validation, migration, and activation instructions are documented in [Medications](medications.md).
+
+Creation initializes a private `effective_from` timestamp from the database clock
+(the mock stores the equivalent boundary). A backdated Start date never creates
+doses before the medication was added, including earlier times on its creation day.
+Range reads and overdue backfill both enforce the boundary, and subsequent revisions
+preserve it. Legacy records with no known boundary keep their existing history.
+
 #### `GET /api/circles/:circleId/medication-occurrences`
 
 Query: `{ from, to, status?, recipientId? }`. `from` and `to` are required timestamps
 filtering `scheduledAt`. `status` is `pending` or `completed`; omit for both.
 Returns individual scheduled doses, sorted by `scheduledAt` ascending. Medication
-and recurring schedule definitions are separate, future resources.
+and recurring schedule definitions are separate resources, implemented by both the mock and staged PostgreSQL API.
+
+Both implementations generate occurrences from saved medication schedules, preserving existing status
+and taken history. The requested window can span at most 366 days. See [Medications](medications.md)
+for time-zone, daylight-saving, and schedule-edit behavior.
 
 | Status | Body                                                |
 | ------ | --------------------------------------------------- |
@@ -386,13 +440,85 @@ and recurring schedule definitions are separate, future resources.
 | 400    | `validation_error`                                  |
 | 404    | `not_found`                                         |
 
+#### `GET /api/circles/:circleId/medication-occurrences/overdue`
+
+Query: `{ before, recipientId?, cursor? }`. Returns
+`{ medicationOccurrences, totalOverdueCount, nextCursor, historyPending }` with pending
+doses scheduled strictly before the cutoff and past their individual overdue delay.
+The UI uses next local midnight as the cutoff; the server caps it at the current time.
+Today's overdue doses are included along with earlier days, without counting earlier doses in today's totals.
+Current family membership is required; results follow the care-profile filter and sort
+oldest first. Missing schedule instances are generated from tracked effective intervals,
+never before creation for new medications, with one
+record per dose time. Taken records are preserved and no age cutoff is applied. See [Medications](medications.md)
+for reconciliation and materialization behavior.
+
+Each response includes up to 100 rows. Pass its non-null `nextCursor` to load the
+next page with the same cutoff/profile. `totalOverdueCount` counts all currently
+materialized, current-definition overdue rows, not only the page. `historyPending`
+marks incomplete backfill, so this count is a lower bound until it is false.
+Generation advances at most 31 calendar days in total per request, shared among
+selected definitions. The client continues it in short requests and indicates that
+older doses are loading; the family lock is released between requests. There is
+no age cutoff. Edits preserve coverage and use effective-time definition snapshots
+for previously unviewed dates. Past pending and taken doses retain their original
+details; only future untaken doses follow the new schedule. Obsolete materialized
+future doses are retired during the edit transaction, before they can become past history.
+
+#### `PATCH /api/circles/:circleId/medication-occurrences/:occurrenceId`
+
+Body: `{ status: 'pending' | 'completed', version: number }`. Returns `200 { medicationOccurrence }`.
+The interface labels completed doses Taken. Requires current family membership; missing
+or inaccessible occurrences return 404 and invalid bodies return 400. Status updates refresh
+Home and Medications and are saved in the browser mock database or PostgreSQL when enabled.
+Stale dose versions return `409 edit_conflict`. A successful status transition increments
+the dose version; repeating its current status with the current version preserves its
+taken timestamp and version. Historical taken doses can be marked pending while
+preserving their original details. Undoing a future taken occurrence whose time was
+removed from the schedule returns `409 schedule_conflict` and preserves that record.
+`POST /api/circles/:circleId/medications/:medicationId/stop` accepts `{ version: number }`
+and returns `200 { medication }`, including `stoppedAt` (UTC) and an incremented version.
+It preserves past pending/taken doses and archived definitions, removes future pending doses,
+suppresses reminders, and prevents any dose generation at or after the stop instant.
+Unviewed past history still backfills. Existing future taken records remain; undoing one
+returns `409 schedule_conflict`. Past missed doses remain overdue and can be marked taken.
+Stopped medications remain listed; edits return `409 edit_conflict`. The Restart medication
+action prefills a new course and submits it through `POST /medications` after the user
+chooses new course dates. The new ID leaves stopped history and the intervening dates unchanged.
+Repeating stop with its current version keeps the original timestamp/version. Stale stop
+requests return `409 edit_conflict`. Range occurrence responses include `medicationStoppedAt`
+for stopped medications so reminder displays can suppress them without changing saved dose details.
+
+Permanent medication deletion requires a JSON `{ version: number }` body and rejects stale
+confirmation versions with `409 edit_conflict`. It permanently deletes pending doses,
+taken dose history, and archived medication definitions along with the medication.
+The delete confirmation explicitly includes taken history. Failed browser persistence returns
+`503 storage_unavailable`; a save must not be reported as successful.
+
+PostgreSQL generation and writes lock the individual medication, not its family row.
+Definition listings take no exclusive row lock. Collection reads generate and commit
+one medication at a time, rechecking current family membership between transactions
+and before returning their combined result. Status changes lock the medication before
+the occurrence; version checks still reject stale actions.
+
 #### `GET /api/circles/:circleId/tasks`
 
-Query: `{ dueFrom?, dueBefore?, completedFrom?, completedBefore?, status?, recipientId? }`.
+The browser mock and staged PostgreSQL API implement these task endpoints. The
+backend router mounts after authentication only with `ENABLE_TASKS_API=true`;
+the frontend still uses browser mock storage. Apply the task migration before
+activation. See [task backend activation and testing](tasks.md#staged-postgresql-backend).
+The mock reports browser persistence failures as 503. Unexpected PostgreSQL errors
+roll back the request and return the shared backend's generic `500 internal_error`.
+
+Query: `{ dueFrom?, dueBefore?, includeUndated?, completedFrom?, completedBefore?, status?, recipientId? }`.
 Date bounds are timestamps filtering `dueAt` or `completedAt`; omitted bounds are
 unbounded. `status` is `pending` or `completed`; omit for both. Filters combine with AND.
 
-Due-date filters exclude undated tasks. Completion-date filters exclude incomplete
+Due-date filters exclude undated tasks unless `includeUndated=true`. This optional
+boolean adds undated tasks alongside the requested dated range; profile, status,
+and completion-date filters still apply. It defaults to false when due-date filters
+are supplied. Without due-date filters, undated tasks are included as before.
+Completion-date filters exclude incomplete
 tasks and cannot be combined with `status=pending`. Results sort by `dueAt` ascending,
 undated tasks last. Overdue means pending with a non-null `dueAt` before the current time.
 
@@ -401,6 +527,69 @@ undated tasks last. Overdue means pending with a non-null `dueAt` before the cur
 | 200    | `{ tasks: CareTask[] }` |
 | 400    | `validation_error`      |
 | 404    | `not_found`             |
+
+Repeating schedules are materialized in bounded batches. Task GET responses can also
+include `historyPending: boolean` and `series: { id, version, title, recipientId,
+description, stoppedAt }[]`. Series follow the profile filter, regardless of status.
+When historyPending is true, counts are partial and the client continues loading.
+
+#### `POST /api/circles/:circleId/tasks`
+
+Body: `{ recipientId, title, dueAt, assignedCaregiverId }`. `dueAt` is a UTC timestamp
+or null; `assignedCaregiverId` is a current family member's ID or null. Titles are
+trimmed and must contain 1–200 characters. Returns `201 { task }` with a generated
+ID, `status: 'pending'`, and `completedAt: null`. Requires current family membership
+and a care profile/caregiver in that family. Invalid input returns 400, a missing
+session returns 401, unavailable family assignments return 404, and failed browser
+persistence returns 503. See [Tasks](tasks.md) for the initial page and form behavior.
+The backend uses its existing PostgreSQL connection and a transaction.
+
+Optional `recurrence` is `{ unit: 'days' | 'weeks', interval: 1..365, daysOfWeek:
+number[], timeZone: string, end }`. Weekly schedules require selected weekdays
+(Sunday = 0); daily schedules use the day interval. End is `{ kind: 'never' }`,
+`{ kind: 'onDate', date }` (inclusive), or `{ kind: 'afterOccurrences', count: 1..36500 }`.
+A due date is required and anchors the local schedule/time. Repeating creation
+returns the first remaining occurrence and never generates pre-creation history;
+an ended/empty remaining schedule returns 400. Each occurrence is independently
+versioned. Editing/deleting/completing one does not alter the others. Deleted slots
+are retained as exceptions to prevent regeneration. See [repeating task behavior](tasks.md#repeating-tasks).
+
+#### `POST /api/circles/:circleId/task-series/:seriesId/stop`
+
+Body: `{ version }`. Returns 204. Requires authentication and current membership
+in the series' family. Invalid input returns 400, missing session 401, unavailable
+series/family 404, stale version 409, and failed persistence 503. The series version
+increments on the first stop; repeating with its current stopped version is a no-op.
+Future pending tasks are removed and cannot regenerate; past, undated, and completed
+tasks stay saved. Deletion exceptions also protect individually moved occurrences.
+The backend serializes generation and stopping with a parent-series row lock.
+
+#### `PATCH /api/circles/:circleId/tasks/:taskId`
+
+Body: `{ status: 'pending' | 'completed', version: number }`. Returns `200 { task }`.
+Alternatively accepts complete details `{ recipientId, title, dueAt,
+assignedCaregiverId, version }`, with the same field validation as POST.
+Details edits preserve status and completedAt and increment the version only when
+fields change. New profile/caregiver assignments must belong to the same family.
+Status and details cannot be combined in one request.
+Requires current family membership and a task belonging to a care profile in that
+family. Invalid input returns 400; missing session 401; inaccessible task/family
+404; stale version 409 (`edit_conflict`); failed browser persistence 503.
+New tasks start at version 1. Changing status increments it and sets `completedAt`
+to the save time for completed tasks, or null for pending tasks. Repeating the
+current status with the current version preserves both timestamp and version.
+The version check and write run under the shared browser database lock.
+The backend checks versions under a row lock in the same transaction as the write.
+
+#### `DELETE /api/circles/:circleId/tasks/:taskId`
+
+Body: `{ version: number }`. Returns `204` and permanently removes the task,
+including its completion record. Current family membership, task ownership, and
+the exact version are checked under the shared browser database lock. Invalid input
+returns 400, missing session 401, inaccessible/missing task or family 404, stale
+version 409 (`edit_conflict`), and failed browser persistence 503. List queries and
+Home counts refresh after success. The backend uses a PostgreSQL transaction and
+records a schedule/date exception before deleting a recurring occurrence.
 
 #### `GET /api/circles/:circleId/expenses`
 
@@ -464,11 +653,11 @@ No body. Deletes the expense. A missing or already-deleted expense returns `404`
 
 ### Documents
 
-The browser mock and standalone backend router implement this contract. Mounting the
-router in the shared server and configuring the PostgreSQL connection remain integration steps.
-Documents belong to one recipient and its circle. The initial file types are PDF, JPEG,
-and PNG, with one non-empty file per upload and a maximum of 10 MiB (10,485,760 bytes).
-Parsing, content search, and AI summaries are deferred.
+The backend router is mounted in the shared server behind session authentication.
+Documents belong to one recipient and its circle. Uploads accept one non-empty PDF, JPEG or PNG,
+up to 10 MiB (10,485,760 bytes). Images are stored without ingestion; OCR is not supported. AI answer generation
+is a separate feature; these endpoints prepare and store chunks for a teammate’s RAG implementation.
+The browser mock simulates processing without calling OpenAI.
 
 All endpoints require auth (`401 unauthorized`). A missing/inaccessible circle,
 document, or recipient returns `404 not_found`. Check circle membership and document
@@ -497,15 +686,19 @@ Uploader/owner IDs need not be selected to retain access.
 Removing a member immediately blocks subsequent document requests and removes their
 explicit sharing grants, so rejoining does not restore a previous selected-member grant.
 Removal does not delete documents they uploaded; circle owners can still manage them.
-Downloaded copies cannot be revoked. Future extraction/search must use the same access rules.
+Downloaded copies cannot be revoked. Future retrieval must check current document permissions before returning any chunks;
+permission changes require no re-embedding.
 
 Metadata and file bytes are stored together in PostgreSQL. The backend stores the raw
 binary file in `care_documents.file_bytes` (`BYTEA`, not base64), with its byte length
 constrained to match `size_bytes`. This uses the same PostgreSQL connection locally
 and on Azure Database for PostgreSQL; no filesystem directory or Blob Storage is required.
-Metadata/list queries exclude `file_bytes`; only an authorized file request loads it.
+Metadata/list queries exclude `file_bytes`; authorized file retrieval and processing load it.
 Do not include file bytes in JSON metadata/list responses or expose public file URLs.
-Deleting a recipient or circle also cascades its document rows, bytes, and sharing grants.
+Chunks are stored in `document_chunks` with page numbers and `vector(1536)` embeddings
+from OpenAI `text-embedding-3-small`. Deleting a document, recipient, or circle cascades
+its chunks along with the original bytes and sharing grants. Document text is sent to
+OpenAI for embeddings by the backend; credentials are never sent to the browser.
 Validate actual file contents as well as the claimed file type and sanitize filenames.
 Unknown metadata fields and invalid/null required fields return `400 validation_error`.
 
@@ -525,9 +718,21 @@ descending, then ID ascending. No pagination in the initial version.
 #### `POST /api/circles/:circleId/documents`
 
 Multipart body: `file` (one binary file) and `metadata` (JSON-encoded `CreateDocumentRequest`).
-The server generates the ID, uploader, upload time, and file metadata. Return success
-only after metadata, bytes, and sharing grants commit in one transaction. Failed uploads
-roll back all three.
+The server generates the ID, uploader, upload time, and file metadata. Metadata, bytes,
+and sharing grants commit together first. Images return immediately with
+`processingStatus: not_applicable` and no chunks or embeddings. For PDFs, the request awaits extraction,
+chunking and embeddings outside that transaction; there is no background worker.
+Return `201` with the saved document whether indexing succeeds (`ready`) or fails
+(`failed` with a safe `processingError`). Indexing failure never rolls back the original.
+A database failure before saving rolls back the upload. An interrupted response does
+not mean the upload failed: refresh the list before uploading again.
+
+Processing limits: 100 pages, 200,000 extracted characters, 200 chunks. Text is split
+per page into up to 1,800 characters with 200-character overlap, and embeddings are
+requested in batches of 16. Processing has a 60-second deadline; requests may be limited
+further by hosting timeouts. Malformed/password-protected PDFs fail `invalid_pdf`;
+PDFs with no text fail `no_extractable_text`. Blank/image-only pages in mixed PDFs are
+not indexed. All chunks publish atomically only after processing succeeds.
 
 | Status | Body |
 | --- | --- |
@@ -535,7 +740,6 @@ roll back all three.
 | 400 | `validation_error` |
 | 404 | `not_found` |
 | 413 | `file_too_large` |
-| 415 | `unsupported_file_type` |
 | 500 | `internal_error` (database operation failed) |
 
 #### `GET /api/circles/:circleId/documents/:documentId`
@@ -568,7 +772,9 @@ Uploader or circle owner only. Body: `UpdateDocumentRequest`. Changes supplied m
 only; recipient and file bytes cannot be replaced. Include the `version` captured when
 editing began and at least one changed field. The server checks the version while
 locking the document in the transaction. A stale version returns `409 document_conflict`
-without changing metadata or sharing. Successful edits increment the version.
+without changing metadata or sharing. Successful metadata edits increment the version.
+Title/category/sharing edits do not regenerate embeddings. Processing does not change
+the metadata version.
 Cancel editing, refresh, and reopen the form after a conflict; do not silently retry with
 a newer version. Failed validation leaves the record
 and sharing unchanged. Revoking sharing takes effect on subsequent API requests.
@@ -584,7 +790,7 @@ and sharing unchanged. Revoking sharing takes effect on subsequent API requests.
 #### `DELETE /api/circles/:circleId/documents/:documentId`
 
 Uploader or circle owner only. Deletes the document and its stored file. Return success
-only after metadata, bytes, and sharing grants are deleted in one transaction. Failed
+only after metadata, bytes, chunks, and sharing grants are deleted in one transaction. Failed
 deletion rolls back and can be retried. A missing or already-deleted document returns `404`.
 
 | Status | Body |
@@ -594,14 +800,36 @@ deletion rolls back and can be retried. A missing or already-deleted document re
 | 404 | `not_found` |
 | 500 | `internal_error` (database operation failed) |
 
+#### `POST /api/circles/:circleId/documents/:documentId/process`
+
+No body. Uploader or circle owner only. Processes a pending/failed PDF synchronously.
+Images return `415 unsupported_file_type` and never enter the RAG pipeline.
+A ready PDF is reprocessed on explicit request, regenerating embeddings and atomically
+replacing its chunks. Metadata edits do not trigger processing. An active attempt
+returns `409 document_processing`. After two minutes an interrupted attempt is shown
+as failed with `processing_interrupted` and may be retried. Attempt tokens prevent an
+old attempt from overwriting a newer retry. No automatic retry runs after a server restart.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ document: CareDocument }` (inspect processing status) |
+| 403 | `document_manager_only` |
+| 404 | `not_found` |
+| 409 | `document_processing` |
+| 415 | `unsupported_file_type` (images) |
+| 500 | `internal_error` |
+
 ## Planned next
 
 These aren't part of this contract yet, but the model is built for them:
 
 - **Invites:** an owner invites someone by email; accepting creates a `member` membership.
+- **Task activation:** migrate and enable the staged PostgreSQL task API alongside real authentication/family endpoints. Task CRUD, repeating schedules, and in-page reminders are implemented; background task notification delivery remains future work.
+- **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
 - **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
-- **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
+- **Document assistance:** source-linked AI answers/summaries and extracted care actions with user review. Text extraction and vector storage are implemented; retrieval and answer generation are left to teammates.
 - **Other resources:** messages, budgets, and patient-assistance notifications. Document lists are only needed on the dashboard if a recent-documents section is added.
+- **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
 
 ## Connecting the real backend
 

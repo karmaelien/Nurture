@@ -67,25 +67,81 @@ export type Appointment = {
   assignedCaregiverId: string | null // null means unassigned
 }
 
+export type MedicationSchedule = {
+  times: string[] // HH:mm in timeZone on each selected weekday
+  timeZone: string
+  daysOfWeek: number[] // Sunday = 0 through Saturday = 6
+  startsOn: string // inclusive YYYY-MM-DD in timeZone
+  overdueAfterMinutes?: number // omitted in older definitions; defaults to 30
+  reminderBeforeMinutes?: number | null // null/omitted disables reminders
+  end: { kind: 'never' } | { kind: 'afterDays'; days: number } | { kind: 'onDate'; date: string }
+}
+
+// A medication's recurring schedule is separate from the status of each individual dose.
+export type Medication = {
+  id: string
+  version: number
+  effectiveFrom?: string | null // internal mock boundary; excluded from API responses and input
+  stoppedAt?: string | null // stopping preserves history and ends future scheduling
+  recipientId: string
+  name: string
+  dosage: string
+  schedule: MedicationSchedule
+  assignedCaregiverId: string | null
+}
+
+export type MedicationInput = Omit<Medication, 'id' | 'version' | 'stoppedAt' | 'effectiveFrom'>
+export type MedicationUpdate = MedicationInput & { version: number }
+
 export type MedicationOccurrence = {
   id: string // unique to this occurrence
+  version: number // conditional status writes reject stale copies
+  definitionVersion?: number // mock reconciliation coverage; the server keeps this internally
   medicationId: string
+  medicationStoppedAt?: string | null // response metadata; suppress reminders without changing history
   recipientId: string
   name: string
   dosage: string // display text supplied by the care-management feature
   scheduledAt: string // UTC timestamp
   status: 'pending' | 'completed'
+  takenAt?: string | null // actual recording timestamp; never inferred from scheduledAt
+  overdueAfterMinutes?: number
+  reminderBeforeMinutes?: number | null
 }
 
 export type CareTask = {
   id: string
+  version: number // stale status writes are rejected
   recipientId: string
   title: string
   dueAt: string | null // UTC timestamp, or no due date
   assignedCaregiverId: string | null
   status: 'pending' | 'completed'
   completedAt: string | null // non-null exactly when status is completed
+  seriesId?: string
+  seriesVersion?: number
+  seriesStoppedAt?: string | null
+  seriesTitle?: string
+  seriesDescription?: string
 }
+
+export type TaskRepeat = {
+  unit: 'days' | 'weeks'
+  interval: number
+  daysOfWeek: number[]
+  end: { kind: 'never' } | { kind: 'onDate'; date: string } | { kind: 'afterOccurrences'; count: number }
+}
+export type TaskRecurrence = TaskRepeat & { timeZone: string }
+export type TaskSeriesSummary = {
+  id: string
+  version: number
+  title: string
+  recipientId: string
+  description: string
+  stoppedAt: string | null
+}
+
+export type TaskInput = Pick<CareTask, 'recipientId' | 'title' | 'dueAt' | 'assignedCaregiverId'>
 
 export type ExpenseCategory = 'medication' | 'appointment' | 'insurance' | 'utilities' | 'other'
 
@@ -130,6 +186,7 @@ export type ApiErrorBody = {
 export type AppointmentFilters = { from: string; to: string; recipientId?: string }
 export type MedicationOccurrenceFilters = AppointmentFilters & { status?: MedicationOccurrence['status'] }
 export type TaskFilters = {
+  includeUndated?: boolean
   dueFrom?: string
   dueBefore?: string
   completedFrom?: string
@@ -144,7 +201,19 @@ export type UpdateExpenseRequest = Partial<CreateExpenseRequest>
 
 export type DocumentCategory = 'medical' | 'insurance' | 'financial' | 'personal' | 'other'
 export type DocumentSharing = { mode: 'circle'; memberIds: [] } | { mode: 'selected'; memberIds: string[] }
+export type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed' | 'not_applicable'
+export type DocumentProcessingError =
+  | 'invalid_pdf'
+  | 'no_extractable_text'
+  | 'document_too_large'
+  | 'embedding_not_configured'
+  | 'embedding_unavailable'
+  | 'processing_timeout'
+  | 'processing_interrupted'
+  | 'processing_failed'
 export type CareDocument = {
+  processingStatus: DocumentProcessingStatus
+  processingError: DocumentProcessingError | null
   version: number // required on edits; increments after every successful update
   id: string
   recipientId: string

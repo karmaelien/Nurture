@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ListChecks, Pill, UserPlus, Wallet } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { circlesApi } from '../../api/circles.ts'
-import type { CircleSummary, ExpenseCategory } from '../../api/types.ts'
+import type { CircleSummary, ExpenseCategory, CareTask } from '../../api/types.ts'
 import { Button } from '../../components/ui/Button.tsx'
 import { buttonClasses } from '../../components/ui/buttonClasses.ts'
 import { useRequiredSession } from '../auth/session.ts'
@@ -13,10 +13,18 @@ import { appointmentUpcomingEnd } from '../appointments/appointment-window.ts'
 import { useExpenses, useMedicationOccurrences, useTasks } from '../care/queries.ts'
 import { DashboardPanel as Panel, type QueryState } from './DashboardPanel.tsx'
 import { HomeAppointmentsPanel } from './HomeAppointmentsPanel.tsx'
+import { TaskListItem } from '../tasks/TaskListItem.tsx'
+import { TaskEditor } from '../tasks/TaskEditor.tsx'
+import { TaskDeleteDialog } from '../tasks/TaskDeleteDialog.tsx'
+import { TaskAttention } from '../tasks/TaskAttention.tsx'
+import { compareTasks } from '../tasks/task-order.ts'
 import { useHomeAppointments } from './useHomeAppointments.ts'
-import { dashboardWindow, formatDate, formatMoney, formatTime } from './dashboard.ts'
+import { dashboardWindow, formatMoney } from './dashboard.ts'
+import { CareProfileSelection } from '../care/CareProfileSelection.tsx'
+import { useCareSelection } from '../care/selection.ts'
+import { MedicationPanel } from '../medications/MedicationPanel.tsx'
+import { useMinute } from '../profiles/time.ts'
 
-const selectClass = 'max-w-full rounded-control border border-field bg-surface px-3 py-2 text-body'
 const categoryNames: Record<ExpenseCategory, string> = {
   medication: 'Medication',
   appointment: 'Appointments',
@@ -36,12 +44,11 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function CircleDashboard({ circle }: { circle: CircleSummary }) {
   const { user } = useRequiredSession()
-  const [recipientId, setRecipientId] = useState('')
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 60_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const [editingTask, setEditingTask] = useState<CareTask | null>(null)
+  const [addingTask, setAddingTask] = useState(false)
+  const [deletingTask, setDeletingTask] = useState<CareTask | null>(null)
+  const { recipientId, setRecipientId } = useCareSelection(circle)
+  const now = useMinute()
   const windowDates = dashboardWindow(now)
   const recipient = recipientId || undefined
   const medications = useMedicationOccurrences(circle.id, {
@@ -49,7 +56,7 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
     to: windowDates.tomorrowStart,
     recipientId: recipient,
   })
-  const tasks = useTasks(circle.id, { status: 'pending', dueBefore: windowDates.to, recipientId: recipient })
+  const tasks = useTasks(circle.id, { dueBefore: windowDates.to, includeUndated: true, recipientId: recipient })
   const expenses = useExpenses(circle.id, {
     fromDate: windowDates.fromDate,
     toDate: windowDates.toDate,
@@ -86,34 +93,48 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
     }))
     .filter((category) => category.amount > 0)
     .sort((a, b) => b.amount - a.amount)
-  const count = (query: QueryState & { data?: unknown[] }) =>
-    query.isError ? 'Unavailable' : query.isPending ? '…' : String(query.data?.length ?? 0)
+  const count = (query: QueryState & { data?: CareTask[]; historyPending?: boolean }) =>
+    query.isError
+      ? 'Unavailable'
+      : query.isPending
+        ? '…'
+        : `${query.historyPending ? 'At least ' : ''}${query.data?.filter((task) => task.status === 'pending').length ?? 0}`
 
+  // Home retains today's completions for undo; its outstanding count includes only pending tasks.
+  const taskEntries = (tasks.data ?? [])
+    .filter(
+      (task) =>
+        task.status === 'pending' ||
+        (task.completedAt && Date.parse(task.completedAt) >= Date.parse(windowDates.todayStart)),
+    )
+    .sort(compareTasks)
   return (
     <>
+      {deletingTask && (
+        <TaskDeleteDialog task={deletingTask} circleId={circle.id} onClose={() => setDeletingTask(null)} />
+      )}
+      {(addingTask || editingTask) && details.data && !details.isError && (
+        <TaskEditor
+          circle={details.data.circle}
+          recipientId={recipientId}
+          task={editingTask ?? undefined}
+          onClose={() => {
+            setEditingTask(null)
+            setAddingTask(false)
+          }}
+          onSaved={() => {
+            if (addingTask) setRecipientId('')
+          }}
+        />
+      )}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <p className="text-muted">
           {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </p>
-        <label className="grid gap-2">
-          Showing
-          <select
-            aria-label="Showing"
-            className={selectClass}
-            value={recipientId}
-            onChange={(event) => setRecipientId(event.target.value)}
-          >
-            <option value="">Everyone</option>
-            {circle.recipients.map((person) => (
-              <option key={person.id} value={person.id}>
-                {person.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CareProfileSelection circle={circle} value={recipientId} onChange={setRecipientId} />
       </div>
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Outstanding tasks · next 7 days + overdue" value={count(tasks)} />
+        <Stat label="Outstanding tasks · next 7 days + overdue + undated" value={count(tasks)} />
         <Stat
           label="Today’s doses completed"
           value={
@@ -135,80 +156,106 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
         </div>
       )}
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Panel id="tasks" title="Tasks to take care of" icon={<ListChecks />} query={tasks} empty={!tasks.data?.length}>
-          <ul className="divide-y divide-line">
-            {tasks.data?.map((task) => (
-              <li key={task.id} className="py-4 first:pt-0 last:pb-0">
-                <p className="font-semibold">{task.title}</p>
-                <p className="text-muted">
-                  {name(task.recipientId)} · {assigned(task.assignedCaregiverId)}
-                </p>
-                <p className="mt-2">
-                  {task.dueAt
-                    ? `${Date.parse(task.dueAt) < now.getTime() ? 'Overdue · ' : ''}${formatDate(task.dueAt)} · ${formatTime(task.dueAt)}`
-                    : 'No due date'}
-                </p>
-              </li>
+        <div className="grid content-start gap-5">
+          <TaskAttention
+            circle={circle}
+            recipientId={recipientId}
+            now={now.getTime()}
+            caregiverName={assigned}
+            onEdit={details.data && !details.isError ? setEditingTask : undefined}
+            onDelete={setDeletingTask}
+          />
+          <Panel
+            id="tasks"
+            title="Tasks"
+            icon={<ListChecks />}
+            query={tasks}
+            empty={!taskEntries.length && !tasks.historyPending}
+            action={
+              <Button
+                disabled={!details.data || details.isError || !circle.recipients.length}
+                onClick={() => setAddingTask(true)}
+              >
+                Add Task
+              </Button>
+            }
+          >
+            {tasks.historyPending && (
+              <p role="status" className="mb-3 text-muted">
+                Loading older repeating tasks…
+              </p>
+            )}
+            <ul className="max-h-[26rem] divide-y divide-line overflow-y-auto pr-2">
+              {taskEntries.map((task) => (
+                <TaskListItem
+                  key={task.id}
+                  task={task}
+                  circleId={circle.id}
+                  person={name(task.recipientId)}
+                  caregiver={assigned(task.assignedCaregiverId)}
+                  now={now.getTime()}
+                  compact
+                  onEdit={details.data && !details.isError ? () => setEditingTask(task) : undefined}
+                  onDelete={() => setDeletingTask(task)}
+                />
+              ))}
+            </ul>
+          </Panel>
+          <HomeAppointmentsPanel
+            appointments={appointments}
+            circle={circle}
+            recipientId={recipient}
+            now={now.getTime()}
+            caregivers={details.data?.circle.members.map((member) => member.user) ?? []}
+          />
+        </div>
+        <div className="grid content-start gap-5">
+          <Panel
+            id="expenses"
+            title="Care spending"
+            icon={<Wallet />}
+            query={expenses}
+            empty={!expenses.data?.length}
+            action={
+              <Link to={circleLink('/app/expenses', circle.id)} className={buttonClasses({ variant: 'secondary' })}>
+                View all expenses
+              </Link>
+            }
+          >
+            <p className="text-muted">{now.toLocaleDateString(undefined, { month: 'long' })} to date</p>
+            <p className="mb-6 mt-1 font-display text-display font-semibold tabular-nums">{formatMoney(total)}</p>
+            {categories.map(({ label, amount }) => (
+              <div key={label} className="mb-4">
+                <div className="flex justify-between gap-3">
+                  <span>{label}</span>
+                  <span className="tabular-nums">{formatMoney(amount)}</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-wash" aria-hidden>
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${(amount / total) * 100}%` }} />
+                </div>
+              </div>
             ))}
-          </ul>
-        </Panel>
-        <Panel
+            <p className="mt-6 text-muted">{expenses.data?.length} recorded expenses · USD</p>
+          </Panel>
+        </div>
+      </div>
+      <div className="mt-5">
+        <MedicationPanel
           id="medications"
-          title="Today’s medications"
-          icon={<Pill />}
-          query={medications}
-          empty={!medications.data?.length}
-        >
-          <ul className="divide-y divide-line">
-            {medications.data?.map((dose) => (
-              <li key={dose.id} className="py-4 first:pt-0 last:pb-0">
-                <p className="font-semibold">
-                  {formatTime(dose.scheduledAt)} · {name(dose.recipientId)}
-                </p>
-                <p className="text-muted">
-                  {dose.name} · {dose.dosage}
-                </p>
-                <span className="mt-2 inline-block rounded-control border border-line px-2 py-1">
-                  {dose.status === 'completed' ? 'Completed' : 'Pending'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <HomeAppointmentsPanel
-          appointments={appointments}
           circle={circle}
-          recipientId={recipient}
-          now={now.getTime()}
-          caregivers={details.data?.circle.members.map((member) => member.user) ?? []}
-        />
-        <Panel
-          id="expenses"
-          title="Care spending"
-          icon={<Wallet />}
-          query={expenses}
-          empty={!expenses.data?.length}
-          action={
-            <Link to={circleLink('/app/expenses', circle.id)} className={buttonClasses({ variant: 'secondary' })}>
-              View all expenses
+          showCaregiverError={false}
+          showProfileFilter={false}
+          heading={
+            <Link
+              to={circleLink('/app/medications', circle.id)}
+              aria-label="View medications"
+              className="flex items-center gap-2 rounded-control hover:text-primary"
+            >
+              <h2 className="font-display text-h3 font-semibold">Medications</h2>
+              <Pill className="size-5 text-primary" aria-hidden />
             </Link>
           }
-        >
-          <p className="text-muted">{now.toLocaleDateString(undefined, { month: 'long' })} to date</p>
-          <p className="mb-6 mt-1 font-display text-display font-semibold tabular-nums">{formatMoney(total)}</p>
-          {categories.map(({ label, amount }) => (
-            <div key={label} className="mb-4">
-              <div className="flex justify-between gap-3">
-                <span>{label}</span>
-                <span className="tabular-nums">{formatMoney(amount)}</span>
-              </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-wash" aria-hidden>
-                <div className="h-full rounded-full bg-primary" style={{ width: `${(amount / total) * 100}%` }} />
-              </div>
-            </div>
-          ))}
-          <p className="mt-6 text-muted">{expenses.data?.length} recorded expenses · USD</p>
-        </Panel>
+        />
       </div>
     </>
   )

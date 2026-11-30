@@ -5,6 +5,14 @@ const circles = require('../controllers/circles.controller');
 const members = require('../controllers/members.controller');
 const recipients = require('../controllers/recipient.controller');
 router.use(authenticate);
+router.use('/:circleId/documents', require('./documents.routes')());
+if (process.env.ENABLE_TASKS_API === 'true') {
+  router.use('/:circleId', require('./tasks.routes')());
+}
+// Keep the new PostgreSQL medication endpoints staged until the real API is enabled.
+if (process.env.ENABLE_MEDICATIONS_API === 'true') {
+  router.use('/:circleId', require('./medications.routes')());
+}
 router.post('/', circles.create);
 router.get('/', circles.list);
 router.get('/:circleId', requirePermission('circle:view'), circles.get);
@@ -17,4 +25,6 @@ router.patch('/:circleId', requirePermission('circle:edit'), circles.update);
 
 router.post('/:circleId/recipients', requirePermission('content:edit'), recipients.add);
 router.put('/:circleId/recipients/:recipientId/relationship', requirePermission('circle:view'), recipients.updateRelationship);
+router.patch('/:circleId/recipients/:recipientId', requirePermission('circle:view'), recipients.update)
+
 module.exports = router;

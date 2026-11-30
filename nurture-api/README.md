@@ -1,11 +1,11 @@
 # nurture-api
 
-The Nurture backend: an Express 5 + PostgreSQL API that handles accounts, sessions, care circles, and circle-level permissions. The client builds against [`docs/api-contract.md`](../docs/api-contract.md); this API implements the auth, circle, member, and recipient parts of it.
+The Nurture backend: an Express 5 + PostgreSQL API that handles accounts, sessions, care circles, and circle-level permissions. The client builds against [`docs/api-contract.md`](../docs/api-contract.md); this API implements auth, circles, members, recipients, and document management and vector ingestion.
 
 ## Requirements
 
 - Node.js 24 LTS and npm
-- PostgreSQL 14 or later, with permission to create the `citext` extension
+- PostgreSQL 16 or later, with `citext` and `vector` (pgvector) installed and permission to create these extensions
 
 ## Getting started
 
@@ -20,6 +20,8 @@ Create `.env`:
 ```bash
 DATABASE_URL=postgres://USER:PASSWORD@localhost:5432/nurture
 PORT=3000
+# Enables document embeddings; backend-only secret:
+OPENAI_API_KEY=
 ```
 
 Create the tables, then start the server with auto-reload:
@@ -48,7 +50,7 @@ Never commit `.env`.
 | `npm run migrate:down` | Rolls back the latest migration |
 | `npm test` | Runs the Vitest suite |
 
-The schema is still a single migration (`src/db/migrations/…_init-schema.sql`). While it's changing, reset with `npm run migrate:down && npm run migrate:up`. This deletes all data.
+Schema changes live in `src/db/migrations`. Editing an already applied migration does not update the database. See [document setup and RAG handoff](../docs/documents.md) for the vector extension, OpenAI key, and processing details.
 
 ## Testing
 
@@ -207,6 +209,21 @@ Appointments, medications, tasks, expenses, and documents belong to a circle or 
 - Unexpected errors return a generic message; details go only to server logs.
 
 These are designed with HIPAA's Security Rule safeguards in mind. Nurture hasn't been assessed for HIPAA compliance.
+
+## Staged task API
+
+The task API is staged behind `ENABLE_TASKS_API=true` (off by default). Apply
+`1795824000000_create-tasks.sql` with the normal migrations before activation.
+The frontend still uses its browser mock; enabling this flag does not switch its
+storage. Task endpoints use the shared authentication, database connection, and
+error handler, with transactional membership/version checks. See [Tasks](../docs/tasks.md#staged-postgresql-backend).
+
+`npm run test:tasks` runs task unit tests and, when `TASK_TEST_DATABASE_URL` points
+to a separate local database named with `test`, PostgreSQL integration tests.
+Install repository/client dependencies too for the frontend/server scheduler parity test.
+Integration tests create/drop an isolated schema and reject the application's
+`DATABASE_URL`. The task tables require PostgreSQL 15 or later, consistent with the
+existing medication migration's column-specific `ON DELETE SET NULL` constraints.
 
 ## Known gaps
 
