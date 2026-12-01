@@ -4,11 +4,22 @@
 The panels stack on smaller screens. Circle selection follows the Dashboard and Expenses
 URL parameter. Shared navigation lives in `AppHeader`, rendered once by `AppLayout`.
 
-Uploads accept PDFs, JPEGs and PNGs, up to 10 MiB. Images are stored and previewed
-without extraction or embeddings; their processing status is `not_applicable`. The page supports title/filename filters,
-preview/download, metadata/sharing edits, deletion, processing status and retry.
-Uploaders and current owners manage documents; other authorized members have read-only
-access. Metadata edits use optimistic version checks to prevent stale permission changes.
+The page supports title/filename search, recipient/category filters, PDF/JPEG/PNG uploads
+in the shared filter/add toolbar. Upload, edit, and delete use centered popups with
+Close/Escape/click-away dismissal while idle and dismissal blocked during a save.
+The list remains beside the preview/details panel and has capped scrolling. Shared
+page headers, controls, and cards follow the [page design](medications.md#shared-page-design).
+
+Uploads remain limited to PDF/JPEG/PNG files up to 10 MiB. File viewing/downloading,
+metadata and sharing edits, and confirmed deletion retain their existing behavior.
+Only uploaders and current owners receive editing controls; other authorized members
+receive read-only controls. Sharing may include everyone or selected circle members.
+The uploader and owners always have access. Restricted documents are omitted from lists
+for other members, and the mock independently checks authorization on file and mutation requests.
+
+Images are stored and previewed without extraction or embeddings; their processing status
+is `not_applicable`. PDFs show processing status and retry controls. Metadata edits use
+optimistic version checks to prevent stale permission changes.
 
 ## Storage and processing
 
@@ -97,3 +108,7 @@ vectors. They do not call OpenAI or incur charges. They cover page metadata, per
 stale edits, failed processing, retries, overlapping attempts, deletion during indexing,
 limits and frontend status/retry behavior. The shared Vitest suite additionally checks
 the mounted router with real session authentication.
+
+## Shared controls and save feedback
+
+Care profile uses the shared Everyone/single-person selection across Home and the feature pages. Clear filters resets person, search, and category. Uploads and edits preserve those filters and show a workspace notice even when an edited title no longer matches the search. The preview uses the shared inline loading/error/Try again controls. Delete document and Cancel use the shared confirmation shell; duplicate requests and every dismissal path are blocked while a write is pending.
