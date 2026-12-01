@@ -19,13 +19,15 @@ User ──< Membership >── Circle ──< Recipient
 | **Membership**       | Joins a user to a circle. A user can be in many circles, and a circle has many users.                                                                                 | `circleId`, `userId`, `role` (`owner` or `member`), `joinedAt`. Unique on (`circleId`, `userId`). |
 | **Recipient**        | A person being cared for. Belongs to exactly one circle; a circle can have several (for example, two grandparents). Not a user, because many recipients never log in. | `id`, `circleId`, `name`, `preferredName`, `dateOfBirth`, `notes`, `createdAt`                    |
 | **CareRelationship** | Optional label for how one caregiver relates to one recipient: Daniel is Rose's child and Frank's child-in-law. For display only; it never grants access.             | `userId`, `recipientId`, `relationship`. Unique on (`userId`, `recipientId`).                     |
+| **Invite**           | An owner's request for an existing user to join a circle. Grants nothing until the invitee accepts it.                                                                | `circleId`, `inviteeId`, `invitedBy`, `status`, `expiresAt`. Unique on (`circleId`, `inviteeId`). |
 
 Rules:
 
 - **Access comes from membership.** A member of a circle can read and write its care data, except documents, which use the document permissions below. A non-member can't tell the circle exists (requests return 404, not 403).
-- **Owners** can also rename the circle and, later, manage members. Every circle has at least one owner. The user who creates a circle is its owner.
+- **Owners** can also rename the circle and invite people to it. Every circle has at least one owner. The user who creates a circle is its owner.
+- **Joining takes consent.** Sharing with a new member, including their profile, starts only once they accept an invite.
 - **Where care data lives:** medications, appointments, tasks, expenses, and documents belong to a recipient. Messages and budgets belong to the circle.
-- **Not in scope yet:** invites, removing members, leaving or deleting a circle, finer-grained roles (such as view-only), and linking a recipient to their own user account. The model leaves room for each without restructuring.
+- **Not in scope yet:** removing members, leaving or deleting a circle, finer-grained roles (such as view-only), and linking a recipient to their own user account. The model leaves room for each without restructuring.
 
 ## Conventions
 
@@ -101,6 +103,13 @@ type CircleDetail = CircleSummary & { members: Member[] };
 
 type Session = { user: User; circles: CircleSummary[] };
 
+// A pending invite, as the invitee sees it. Nothing inside the circle is shown until they accept.
+type Invite = {
+  circleId: string;
+  circleName: string;
+  invitedBy: string | null; // the inviting owner's name; null if that account was deleted
+};
+
 type Appointment = {
   id: string;
   recipientId: string;
@@ -167,10 +176,17 @@ type DocumentSharing =
   | { mode: 'circle'; memberIds: [] }
   | { mode: 'selected'; memberIds: string[] }
 
+type DocumentProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed' | 'not_applicable'
+type DocumentProcessingError =
+  | 'invalid_pdf' | 'no_extractable_text' | 'document_too_large'
+  | 'embedding_not_configured' | 'embedding_unavailable' | 'processing_timeout'
+  | 'processing_interrupted' | 'processing_failed'
 // JSON metadata returned by the API. The actual file is stored separately from
 // these response fields in care_documents.file_bytes (PostgreSQL BYTEA).
 // File bytes are returned only by GET /documents/:documentId/file under the circle path.
 type CareDocument = {
+  processingStatus: DocumentProcessingStatus
+  processingError: DocumentProcessingError | null
   version: number // required on edits; increments after every successful update
   id: string
   recipientId: string
@@ -339,6 +355,60 @@ The body must also include `version`: the `Recipient.version` the edit is based 
 | 400    | `validation_error` (also when `version` is missing)                                           |
 | 404    | `not_found` (also when the recipient isn't in this circle)                                    |
 | 409    | `edit_conflict`, plus `recipient: Recipient` with the current details: `{ error, recipient }` |
+
+### Invites
+
+An owner invites someone by the email of their existing Nurture account. The invitee sees the invite after logging in and accepts or declines it. Accepting makes them a `member`; until then they get `404 not_found` on the circle, like anyone outside it, and the circle can't see their profile.
+
+Rules:
+
+- **An account is required.** Invites only reach existing accounts. The owner gets the same response whether or not the email has one, so inviting can't be used to find out who uses Nurture. For the same reason, owners can't list pending invites.
+- **One invite per person per circle.** Inviting someone again replaces their earlier invite, whatever its status, with a new pending one.
+- **Invites expire after 7 days.** An expired invite can't be accepted; the owner can send a new one.
+- **The invitee sees only the circle's name and who invited them** until they accept.
+- **Accepting is all or nothing.** The membership is created and the invite marked accepted together, so two accepts at once can't both succeed.
+
+#### `POST /api/circles/:circleId/invites`
+
+Owner only. Body: `{ email }`. Inviting your own email, or an email with no account, does nothing but returns the same response.
+
+| Status | Body                                                                                    |
+| ------ | --------------------------------------------------------------------------------------- |
+| 201    | `{ message }`, always "If that email belongs to a Nurture account, they'll see your invitation." |
+| 400    | `validation_error` (not a valid email)                                                  |
+| 403    | `forbidden` (a member who isn't the owner)                                              |
+| 404    | `not_found` (not in this circle)                                                        |
+
+#### `GET /api/invites`
+
+Requires auth. The signed-in user's pending, unexpired invites, oldest first.
+
+| Status | Body                     |
+| ------ | ------------------------ |
+| 200    | `{ invites: Invite[] }`  |
+| 401    | `unauthorized`           |
+
+#### `POST /api/invites/:circleId/accept`
+
+Requires auth. Accepts the signed-in user's pending invite to that circle and makes them a `member`. No body. Afterwards the circle appears in `GET /api/auth/me`, so the client should refetch the session.
+
+| Status | Body                                                              |
+| ------ | ----------------------------------------------------------------- |
+| 204    | No body                                                           |
+| 401    | `unauthorized`                                                    |
+| 404    | `not_found` (no pending invite: never invited, expired, already answered, or meant for someone else) |
+
+#### `POST /api/invites/:circleId/decline`
+
+Requires auth. Declines the signed-in user's pending invite to that circle. No body.
+
+| Status | Body                                       |
+| ------ | ------------------------------------------ |
+| 204    | No body                                    |
+| 401    | `unauthorized`                             |
+| 404    | `not_found` (no pending invite, as above) |
+
+The `/api/invites` endpoints are rate limited per address and return `429` when the limit is reached.
 
 ### Medication notification subscriptions (real backend)
 
@@ -646,11 +716,11 @@ No body. Deletes the expense. A missing or already-deleted expense returns `404`
 
 ### Documents
 
-The browser mock and standalone backend router implement this contract. Mounting the
-router in the shared server and configuring the PostgreSQL connection remain integration steps.
-Documents belong to one recipient and its circle. The initial file types are PDF, JPEG,
-and PNG, with one non-empty file per upload and a maximum of 10 MiB (10,485,760 bytes).
-Parsing, content search, and AI summaries are deferred.
+The backend router is mounted in the shared server behind session authentication.
+Documents belong to one recipient and its circle. Uploads accept one non-empty PDF, JPEG or PNG,
+up to 10 MiB (10,485,760 bytes). Images are stored without ingestion; OCR is not supported. AI answer generation
+is a separate feature; these endpoints prepare and store chunks for a teammate’s RAG implementation.
+The browser mock simulates processing without calling OpenAI.
 
 All endpoints require auth (`401 unauthorized`). A missing/inaccessible circle,
 document, or recipient returns `404 not_found`. Check circle membership and document
@@ -679,15 +749,19 @@ Uploader/owner IDs need not be selected to retain access.
 Removing a member immediately blocks subsequent document requests and removes their
 explicit sharing grants, so rejoining does not restore a previous selected-member grant.
 Removal does not delete documents they uploaded; circle owners can still manage them.
-Downloaded copies cannot be revoked. Future extraction/search must use the same access rules.
+Downloaded copies cannot be revoked. Future retrieval must check current document permissions before returning any chunks;
+permission changes require no re-embedding.
 
 Metadata and file bytes are stored together in PostgreSQL. The backend stores the raw
 binary file in `care_documents.file_bytes` (`BYTEA`, not base64), with its byte length
 constrained to match `size_bytes`. This uses the same PostgreSQL connection locally
 and on Azure Database for PostgreSQL; no filesystem directory or Blob Storage is required.
-Metadata/list queries exclude `file_bytes`; only an authorized file request loads it.
+Metadata/list queries exclude `file_bytes`; authorized file retrieval and processing load it.
 Do not include file bytes in JSON metadata/list responses or expose public file URLs.
-Deleting a recipient or circle also cascades its document rows, bytes, and sharing grants.
+Chunks are stored in `document_chunks` with page numbers and `vector(1536)` embeddings
+from OpenAI `text-embedding-3-small`. Deleting a document, recipient, or circle cascades
+its chunks along with the original bytes and sharing grants. Document text is sent to
+OpenAI for embeddings by the backend; credentials are never sent to the browser.
 Validate actual file contents as well as the claimed file type and sanitize filenames.
 Unknown metadata fields and invalid/null required fields return `400 validation_error`.
 
@@ -707,9 +781,21 @@ descending, then ID ascending. No pagination in the initial version.
 #### `POST /api/circles/:circleId/documents`
 
 Multipart body: `file` (one binary file) and `metadata` (JSON-encoded `CreateDocumentRequest`).
-The server generates the ID, uploader, upload time, and file metadata. Return success
-only after metadata, bytes, and sharing grants commit in one transaction. Failed uploads
-roll back all three.
+The server generates the ID, uploader, upload time, and file metadata. Metadata, bytes,
+and sharing grants commit together first. Images return immediately with
+`processingStatus: not_applicable` and no chunks or embeddings. For PDFs, the request awaits extraction,
+chunking and embeddings outside that transaction; there is no background worker.
+Return `201` with the saved document whether indexing succeeds (`ready`) or fails
+(`failed` with a safe `processingError`). Indexing failure never rolls back the original.
+A database failure before saving rolls back the upload. An interrupted response does
+not mean the upload failed: refresh the list before uploading again.
+
+Processing limits: 100 pages, 200,000 extracted characters, 200 chunks. Text is split
+per page into up to 1,800 characters with 200-character overlap, and embeddings are
+requested in batches of 16. Processing has a 60-second deadline; requests may be limited
+further by hosting timeouts. Malformed/password-protected PDFs fail `invalid_pdf`;
+PDFs with no text fail `no_extractable_text`. Blank/image-only pages in mixed PDFs are
+not indexed. All chunks publish atomically only after processing succeeds.
 
 | Status | Body |
 | --- | --- |
@@ -717,7 +803,6 @@ roll back all three.
 | 400 | `validation_error` |
 | 404 | `not_found` |
 | 413 | `file_too_large` |
-| 415 | `unsupported_file_type` |
 | 500 | `internal_error` (database operation failed) |
 
 #### `GET /api/circles/:circleId/documents/:documentId`
@@ -750,7 +835,9 @@ Uploader or circle owner only. Body: `UpdateDocumentRequest`. Changes supplied m
 only; recipient and file bytes cannot be replaced. Include the `version` captured when
 editing began and at least one changed field. The server checks the version while
 locking the document in the transaction. A stale version returns `409 document_conflict`
-without changing metadata or sharing. Successful edits increment the version.
+without changing metadata or sharing. Successful metadata edits increment the version.
+Title/category/sharing edits do not regenerate embeddings. Processing does not change
+the metadata version.
 Cancel editing, refresh, and reopen the form after a conflict; do not silently retry with
 a newer version. Failed validation leaves the record
 and sharing unchanged. Revoking sharing takes effect on subsequent API requests.
@@ -766,7 +853,7 @@ and sharing unchanged. Revoking sharing takes effect on subsequent API requests.
 #### `DELETE /api/circles/:circleId/documents/:documentId`
 
 Uploader or circle owner only. Deletes the document and its stored file. Return success
-only after metadata, bytes, and sharing grants are deleted in one transaction. Failed
+only after metadata, bytes, chunks, and sharing grants are deleted in one transaction. Failed
 deletion rolls back and can be retried. A missing or already-deleted document returns `404`.
 
 | Status | Body |
@@ -775,6 +862,25 @@ deletion rolls back and can be retried. A missing or already-deleted document re
 | 403 | `document_manager_only` |
 | 404 | `not_found` |
 | 500 | `internal_error` (database operation failed) |
+
+#### `POST /api/circles/:circleId/documents/:documentId/process`
+
+No body. Uploader or circle owner only. Processes a pending/failed PDF synchronously.
+Images return `415 unsupported_file_type` and never enter the RAG pipeline.
+A ready PDF is reprocessed on explicit request, regenerating embeddings and atomically
+replacing its chunks. Metadata edits do not trigger processing. An active attempt
+returns `409 document_processing`. After two minutes an interrupted attempt is shown
+as failed with `processing_interrupted` and may be retried. Attempt tokens prevent an
+old attempt from overwriting a newer retry. No automatic retry runs after a server restart.
+
+| Status | Body |
+| --- | --- |
+| 200 | `{ document: CareDocument }` (inspect processing status) |
+| 403 | `document_manager_only` |
+| 404 | `not_found` |
+| 409 | `document_processing` |
+| 415 | `unsupported_file_type` (images) |
+| 500 | `internal_error` |
 
 ## Patient Assistance
 
@@ -809,9 +915,10 @@ authentication 401, and unavailable families/medications/reports 404.
 
 These aren't part of this contract yet, but the model is built for them:
 
-- **Invites:** an owner invites someone by email; accepting creates a `member` membership.
 - **Task activation:** migrate and enable the staged PostgreSQL task API alongside real authentication/family endpoints. Task CRUD, repeating schedules, and in-page reminders are implemented; background task notification delivery remains future work.
 - **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
+- **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
+- **Document assistance:** source-linked AI answers/summaries and extracted care actions with user review. Text extraction and vector storage are implemented; retrieval and answer generation are left to teammates.
 - **Other resources:** messages and budgets. Document lists are only needed on the dashboard if a recent-documents section is added.
 - **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
 

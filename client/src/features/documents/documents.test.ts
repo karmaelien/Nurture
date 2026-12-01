@@ -1,10 +1,19 @@
-import { beforeEach, expect, it } from 'vitest'
+import { afterAll, beforeEach, expect, it, vi } from 'vitest'
+import { File as NodeFile } from 'node:buffer'
+import { FormData as NodeFormData, Request as NodeRequest } from 'undici'
 import { authApi } from '../../api/auth.ts'
 import { documentsApi } from '../../api/documents.ts'
 import { request } from '../../api/client.ts'
 import { setToken } from '../../api/token.ts'
 import { DEMO_ACCOUNT, readDb, writeDb } from '../../mocks/db.ts'
 import { createDocumentSchema } from './schemas.ts'
+
+// Install matching multipart constructors before MSW starts for this test file.
+// jsdom File/FormData mixed with Node Request cannot round-trip binary uploads.
+vi.stubGlobal('File', NodeFile)
+vi.stubGlobal('FormData', NodeFormData)
+vi.stubGlobal('Request', NodeRequest)
+afterAll(() => vi.unstubAllGlobals())
 
 beforeEach(async () => {
   setToken((await authApi.login(DEMO_ACCOUNT)).token)
@@ -71,4 +80,27 @@ it('rejects stale edits instead of restoring revoked sharing', async () => {
   const saved = (await documentsApi.list('c_demo')).documents.find((d) => d.id === original.id)!
   expect(saved.title).toBe(original.title)
   expect(saved.sharing.memberIds).toEqual([])
+})
+
+it('only managers can retry processing', async () => {
+  await loginDaniel()
+  await expect(documentsApi.process('c_demo', 'doc_demo_0')).rejects.toMatchObject({ status: 403 })
+  await expect(documentsApi.process('c_demo', 'doc_demo_2')).rejects.toMatchObject({ status: 404 })
+  setToken((await authApi.login(DEMO_ACCOUNT)).token)
+  const result = await documentsApi.process('c_demo', 'doc_demo_0')
+  expect(result.document.processingStatus).toBe('ready')
+  expect(result.document.version).toBe(1)
+})
+
+it('stores images without search processing and rejects processing attempts', async () => {
+  const file = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'photo.png', { type: 'image/png' })
+  const { document } = await documentsApi.upload('c_demo', file, {
+    recipientId: 'r_rose',
+    title: 'Photo',
+    category: 'medical',
+    sharing: { mode: 'circle', memberIds: [] },
+  })
+  expect(document.processingStatus).toBe('not_applicable')
+  expect((await documentsApi.file('c_demo', document.id)).size).toBe(file.size)
+  await expect(documentsApi.process('c_demo', document.id)).rejects.toMatchObject({ status: 415 })
 })
