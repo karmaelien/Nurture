@@ -10,7 +10,9 @@ import type {
 const path = (circleId: string) => `/api/circles/${encodeURIComponent(circleId)}/assistance-reports`
 export const assistanceApi = {
   get: (circleId: string, reportId: string) =>
-    request<{ report: AssistanceReport; resources: AssistanceResource[] }>(`${path(circleId)}/${encodeURIComponent(reportId)}`),
+    request<{ report: AssistanceReport; resources: AssistanceResource[] }>(
+      `${path(circleId)}/${encodeURIComponent(reportId)}`,
+    ),
   list(circleId: string, filters: AssistanceFilters) {
     const query = new URLSearchParams({ status: filters.status })
     if (filters.recipientId) query.set('recipientId', filters.recipientId)
