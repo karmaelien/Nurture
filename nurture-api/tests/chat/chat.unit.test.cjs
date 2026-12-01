@@ -1,5 +1,3 @@
-// Unit tests for the RAG chat service and route. No database and no OpenAI calls:
-// the database, embeddings and OpenAI client are all fakes.
 // Run: npm run test:chat
 const { test, describe, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +9,6 @@ const { createChat } = require('../../src/services/document-chat');
 const { ProcessingError, DIMENSIONS } = require('../../src/services/document-embeddings');
 const errorHandler = require('../../src/middleware/errorHandler');
 
-// ---------- fakes ----------
 
 const VECTOR = Array.from({ length: DIMENSIONS }, (_, i) => (i === 0 ? 1 : 0));
 
@@ -38,7 +35,6 @@ function fakeOpenAI({ reply = 'She takes 500 mg twice daily [1].', fail = false 
   };
 }
 
-// Stands in for the pg wrapper: answers the membership lookup and the chunk search.
 function fakeDb({ role = 'member', rows = [] } = {}) {
   const searches = [];
   return {
@@ -61,7 +57,6 @@ const ROWS = [
 function makeApp({ db = fakeDb({ rows: ROWS }), embeddings = fakeEmbeddings(), openai = fakeOpenAI(), user = { id: 12 } } = {}) {
   const app = express();
   app.use(express.json());
-  // Test-only identity; production uses the authenticate middleware.
   app.use((req, res, next) => { if (user) req.user = user; next(); });
   app.use('/api/circles/:circleId/chat', createChatRouter({ db, embeddings, openai }));
   app.use(errorHandler);
@@ -76,7 +71,6 @@ const passages = [
   { n: 2, title: 'Follow-up notes', page_number: 1, content: 'Recheck A1C in 3 months.' },
 ];
 
-// ---------- document-chat service ----------
 
 describe('createChat().answer', () => {
   test('sends rules as the system message and numbered passages plus the question as the user message', async () => {
@@ -138,8 +132,6 @@ describe('createChat().answer', () => {
     assert.equal(user.match(/<passage /g).length, 1, 'only the real opening tag may appear');
   });
 });
-
-// ---------- chat route ----------
 
 describe('POST /api/circles/:circleId/chat', () => {
   test('the router can be built with only a db, as circles.routes.js does in production', () => {

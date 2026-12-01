@@ -1,6 +1,3 @@
-// Integration tests for chat retrieval against real PostgreSQL + pgvector.
-// Checks that searchChunks only returns passages the asker may see, closest first.
-// Embeddings and OpenAI are fakes, so this never calls OpenAI.
 // Run: bash tests/chat/run-local.sh
 const { before, after, beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,11 +22,8 @@ const db = { query: (...args) => pool.query(...args), async transaction(fn) {
   catch (error) { await tx.query('ROLLBACK'); throw error; } finally { tx.release(); }
 } };
 
-// Unit vector along one axis. Cosine distance between axes 0 and 1 is 1; same axis is 0.
 const axis = i => Array.from({ length: DIMENSIONS }, (_, j) => (j === i ? 1 : 0));
-// Every question embeds to axis 0, so chunks on axis 0 are the closest matches.
 const embeddings = { async embed(texts) { return texts.map(() => axis(0)); } };
-// Records the passages each request sent to the model.
 let modelInputs;
 const openai = { chat: { completions: { async create(body) {
   modelInputs.push(body.messages[1].content);
@@ -76,10 +70,8 @@ before(async () => {
 beforeEach(async () => {
   modelInputs = [];
   await db.query('DELETE FROM care_documents');
-  // A fresh router per test also resets the rate limiter.
   app = express();
   app.use(express.json());
-  // Test-only identity adapter; production mounts the real authenticate middleware.
   app.use((req, res, next) => { if (req.headers['x-test-user']) req.user = { id: Number(req.headers['x-test-user']) }; next(); });
   app.use('/api/circles/:circleId/chat', createChatRouter({ db, embeddings, openai }));
   app.use(errorHandler);
@@ -102,11 +94,11 @@ test('private documents reach only the uploader, granted members and owners', as
   const ownerOnly = await addDocument({ title: 'Owner only', uploadedBy: owner, sharing: 'selected' });
   await addChunk(ownerOnly, { content: 'Owner-only passage' });
 
-  await ask(member).expect(200);   // uploader of the private doc
+  await ask(member).expect(200);
   assert.deepEqual(shown().sort(), ['Private passage', 'Shared passage']);
-  await ask(reader).expect(200);   // granted
+  await ask(reader).expect(200);
   assert.deepEqual(shown().sort(), ['Private passage', 'Shared passage']);
-  await ask(owner).expect(200);    // owners see every document in the circle
+  await ask(owner).expect(200);
   assert.deepEqual(shown().sort(), ['Owner-only passage', 'Private passage', 'Shared passage']);
 });
 
