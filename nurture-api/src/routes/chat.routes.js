@@ -4,6 +4,8 @@ const { z } = require('zod');
 const documentModel = require('../models/document.model');
 const { createChat } = require('../services/document-chat');
 const { httpError } = require('../utils/httpErrors');
+const { createEmbeddings } = require('../services/document-embeddings');
+const { ProcessingError } = require('../services/document-embeddings');
 
 const bodySchema = z.object({ question: z.string().trim().min(1).max(1000) }).strict();
 
@@ -26,7 +28,7 @@ module.exports = function createChatRouter({ db = require('../config/db'), embed
         const signal = AbortSignal.timeout(45_000);
         let vector;
         try{
-            const [vector] = await embeddings.embed([question], { signal });
+            [vector] = await embeddings.embed([question], { signal });
         }catch(err){
             throw httpError(503, 'embedding_unavailable', 'Unable to generate embeddings for the question. Please try again later.');
         }
@@ -39,7 +41,8 @@ module.exports = function createChatRouter({ db = require('../config/db'), embed
         const passages = rows.map((row, i) => ({ n: i + 1, ...row }));
         let answer;
         try{
-            const answer = await chat.answer(question, passages, { signal });
+            answer = await chat.answer(question, passages, { signal });
+            if (!answer) throw new ProcessingError(503, 'Failed to generate answer');
         }catch(err){
             throw httpError(503, 'chat_unavailable', 'Unable to generate an answer. Please try again later.');
         }
