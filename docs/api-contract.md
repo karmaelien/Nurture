@@ -882,6 +882,35 @@ old attempt from overwriting a newer retry. No automatic retry runs after a serv
 | 415 | `unsupported_file_type` (images) |
 | 500 | `internal_error` |
 
+## Patient Assistance
+
+Staged behind `ENABLE_ASSISTANCE_API=true`, authenticated under
+`/api/circles/:circleId`. See [Patient Assistance](patient-assistance.md) for behavior,
+history rules, activation, and resource sources.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/assistance-reports?status=active&recipientId=...&cursor=...` | `{ reports, totalCount, nextCursor, resources }`; 50 records per page |
+| GET | `/assistance-reports/:reportId` | `{ report, resources }` |
+| POST | `/assistance-reports` | 201 `{ report, resources }`; identical retries return the same report |
+| PATCH | `/assistance-reports/:reportId/notification` | `{ report }`; updates dismissal only |
+
+POST body: `{ requestId, medicationId, reason, previousCostCents,
+currentCostCents, notes }`. `requestId` is a UUID; medication IDs refer to existing
+medications in the selected family. `reason` is `price_increase` or `not_covered`.
+Price increases require integer cents from 0 through 100000000 and current greater
+than previous; missing coverage requires both costs null. Notes are at most 500
+characters. Medication name/person/reporting user come from the server. Reusing a
+request ID for different circumstances returns 409.
+
+PATCH body: `{ dismissed: boolean, version: number }`; stale versions return 409.
+Reports include `id`, `circleId`, nullable `medicationId`, `medicationName`,
+`recipientId`, `reason`, costs, notes, nullable `reportedBy`, `createdAt`, nullable
+`dismissedAt`, and `version`. List status supports `active` (default), `dismissed`,
+and `all`; totalCount applies to filters before pagination. Cursor is an opaque
+`timestamp|UUID` value supplied by nextCursor. Invalid inputs return 400, missing
+authentication 401, and unavailable families/medications/reports 404.
+
 ## Planned next
 
 These aren't part of this contract yet, but the model is built for them:
@@ -890,7 +919,7 @@ These aren't part of this contract yet, but the model is built for them:
 - **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
 - **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
 - **Document assistance:** source-linked AI answers/summaries and extracted care actions with user review. Text extraction and vector storage are implemented; retrieval and answer generation are left to teammates.
-- **Other resources:** messages, budgets, and patient-assistance notifications. Document lists are only needed on the dashboard if a recent-documents section is added.
+- **Other resources:** messages and budgets. Document lists are only needed on the dashboard if a recent-documents section is added.
 - **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
 
 ## Connecting the real backend

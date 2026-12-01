@@ -8,6 +8,9 @@ const recipients = require('../controllers/recipient.controller');
 
 router.use(authenticate);
 router.use('/:circleId/documents', require('./documents.routes')());
+if (process.env.ENABLE_ASSISTANCE_API === 'true') {
+  router.use('/:circleId', require('./assistance.routes')());
+}
 if (process.env.ENABLE_TASKS_API === 'true') {
   router.use('/:circleId', require('./tasks.routes')());
 }
