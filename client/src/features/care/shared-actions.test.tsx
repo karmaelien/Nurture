@@ -76,6 +76,11 @@ it.each(['Home', 'Appointments', 'Calendar', 'Appointment warning', 'Home warnin
 
 it('uses the same task row typography and action styles on Home, Tasks, and calendar details', async () => {
   setToken((await authApi.login(DEMO_ACCOUNT)).token)
+  const db = readDb()
+  const dueAt = new Date()
+  dueAt.setHours(12, 0, 0, 0)
+  db.care.tasks.find((task) => task.title === 'Pick up prescription')!.dueAt = dueAt.toISOString()
+  writeDb(db)
   const user = userEvent.setup()
   const router = renderApp('/app')
   const home = await screen.findByRole('region', { name: 'Tasks' })

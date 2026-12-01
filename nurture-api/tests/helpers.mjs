@@ -46,13 +46,17 @@ export const createCircle = async (token, { name = 'Alvarez family', recipient =
   return res.body.circle;
 };
 
-export const addMember = async (ownerToken, circleId, email) => {
-  const res = await api('post', `/api/circles/${circleId}/members`, {
+// Joins someone to a circle the way the app does: the owner invites them by email, then they accept.
+// `invitee` is a user returned by register(), since accepting needs their own token.
+export const addMember = async (ownerToken, circleId, invitee) => {
+  const invite = await api('post', `/api/circles/${circleId}/invites`, {
     token: ownerToken,
-    body: { email, role: 'member' },
+    body: { email: invitee.email },
   });
-  if (res.status !== 201) throw new Error(`add member failed: ${res.status} ${JSON.stringify(res.body)}`);
-  return res.body.member;
+  if (invite.status !== 201) throw new Error(`invite failed: ${invite.status} ${JSON.stringify(invite.body)}`);
+
+  const accept = await api('post', `/api/invites/${circleId}/accept`, { token: invitee.token });
+  if (accept.status !== 204) throw new Error(`accept invite failed: ${accept.status} ${JSON.stringify(accept.body)}`);
 };
 
 // Staff admin is only ever granted in the database, never through the API.
