@@ -99,12 +99,12 @@ describe('Ask Nurture', () => {
     ])
   })
 
-  it('asks about the person chosen in Showing', async () => {
+  it('asks about the person chosen in Care profile', async () => {
     await logIn()
     const requests = answerWith({ text: 'Rose has two open tasks.', sources: [] })
     const user = userEvent.setup()
     renderApp('/app')
-    await user.selectOptions(await screen.findByLabelText('Showing'), 'r_rose')
+    await user.selectOptions(await screen.findByLabelText('Care profile'), 'r_rose')
     const panel = await openPanel(user)
 
     expect(within(panel).getByText('Alvarez family · About Rose Alvarez')).toBeInTheDocument()

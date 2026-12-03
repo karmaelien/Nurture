@@ -5,7 +5,7 @@ test('asks Nurture about the circle and follows a source', async ({ page, isMobi
   await page.getByLabel('Email').fill('demo@nurture.app')
   await page.getByLabel('Password', { exact: true }).fill('caregiver123')
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { name: 'A little clarity for your day.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
   const launcher = page.getByRole('button', { name: 'Ask Nurture' })
   await launcher.click()

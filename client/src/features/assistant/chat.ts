@@ -17,7 +17,7 @@ export type AssistantChat = {
   setOpen: (open: boolean) => void
   /** The circle questions are about; undefined on pages without one. */
   circle: CircleSummary | undefined
-  /** The person the "Showing" filter is set to, or null for everyone. */
+  /** The person the "Care profile" filter is set to, or null for everyone. */
   recipientId: string | null
   messages: ChatMessage[]
   /** The question being typed, kept while the panel is closed. */

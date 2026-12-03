@@ -7,7 +7,7 @@ test('a save from an out-of-date edit page does not overwrite newer changes', as
   await page.getByLabel('Email').fill('demo@nurture.app')
   await page.getByLabel('Password', { exact: true }).fill('caregiver123')
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { name: 'A little clarity for your day.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
   const editPath = '/app/circles/c_demo/people/r_rose/edit'
   const first = page

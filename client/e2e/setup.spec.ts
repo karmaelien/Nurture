@@ -31,7 +31,7 @@ test('a new caregiver sets up their profile and the people they care for', async
   await page.getByRole('link', { name: 'Go to your dashboard' }).click()
   await expect(page).toHaveURL('/app')
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'A little clarity for your day.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
   await expect(page.getByLabel('Care circle').locator('option:checked')).toHaveText('Alvarez family')
 })
 
