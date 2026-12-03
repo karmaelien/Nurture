@@ -96,6 +96,17 @@ module.exports = function documentModel(db) {
             return wire(await find(row.id));
           },
           async remove(row) { await tx.query('DELETE FROM care_documents WHERE id=$1', [row.id]); },
+        
+          async searchChunks(vector, limit = 6) {
+            return (await tx.query(`
+              SELECT c.content, c.page_number, d.id AS document_id, d.title,
+                    c.embedding <=> $4::vector AS distance
+              FROM document_chunks c
+              JOIN care_documents d ON d.id = c.document_id
+              WHERE d.circle_id = $1 AND d.processing_status = 'ready' AND ${visible}
+              ORDER BY c.embedding <=> $4::vector
+              LIMIT $5`, [circleId, user.id, owner, pgvector.toSql(vector), limit])).rows;
+          }
         });
       });
     },
