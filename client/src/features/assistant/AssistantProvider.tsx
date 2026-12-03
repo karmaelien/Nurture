@@ -36,9 +36,9 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const update = (id: string, change: (messages: ChatMessage[]) => ChatMessage[]) =>
     setConversations((previous) => ({ ...previous, [id]: change(previous[id] ?? []) }))
 
-  const send = (target: CircleSummary, question: string, earlier: ChatMessage[]) => {
+  const send = (target: CircleSummary, question: string, about: string | null, earlier: ChatMessage[]) => {
     if (requests.current.has(target.id)) return
-    const message: ChatMessage = { id: nextId(), role: 'user', text: question }
+    const message: ChatMessage = { id: nextId(), role: 'user', text: question, recipientId: about }
     update(target.id, (messages) => [...messages, message])
     const controller = new AbortController()
     requests.current.set(target.id, controller)
@@ -46,7 +46,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     assistantApi
       .ask(
         target.id,
-        { question, recipientId: recipientId || null, history: historyBefore(earlier) },
+        { question, recipientId: about, history: historyBefore(earlier) },
         {
           signal: controller.signal,
         },
@@ -77,16 +77,16 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
 
   const ask = (question: string) => {
     const trimmed = question.trim()
-    if (circle && trimmed) send(circle, trimmed, messages)
+    if (circle && trimmed) send(circle, trimmed, recipientId || null, messages)
   }
 
   // A failed question moves to the end, so its answer follows it.
   const retry = (messageId: string) => {
     const failed = messages.find((item) => item.id === messageId)
-    if (!circle || !failed || requests.current.has(circle.id)) return
+    if (!circle || failed?.role !== 'user' || requests.current.has(circle.id)) return
     const rest = messages.filter((item) => item.id !== messageId)
     update(circle.id, () => rest)
-    send(circle, failed.text, rest)
+    send(circle, failed.text, failed.recipientId, rest)
   }
 
   // Closing the panel stops the questions in progress.

@@ -179,6 +179,49 @@ describe('Ask Nurture', () => {
     ])
   })
 
+  it('retries about the person first asked about, after switching to someone else', async () => {
+    await logIn()
+    const unavailable = () =>
+      HttpResponse.json({ error: { code: 'assistant_unavailable', message: 'Not available.' } }, { status: 503 })
+    const requests = answerWith(
+      unavailable(),
+      { text: '500 mg twice a day.', sources: [] },
+      unavailable(),
+      { text: 'Both take it.', sources: [] },
+      { text: '1000 mg at bedtime.', sources: [] },
+    )
+    const user = userEvent.setup()
+    renderApp('/app')
+    const filter = await screen.findByLabelText('Care profile')
+    await user.selectOptions(filter, 'r_rose')
+    const panel = await openPanel(user)
+    const input = within(panel).getByRole('textbox', { name: 'Ask a question' })
+    await user.type(input, 'What is the dose?{Enter}')
+    const log = conversation()
+    expect(await within(log).findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(within(log).getByText('About Rose Alvarez')).toBeInTheDocument()
+
+    await user.selectOptions(filter, 'r_frank')
+    await user.click(within(log).getByRole('button', { name: 'Try again for Rose Alvarez' }))
+    expect(await within(log).findByText('500 mg twice a day.')).toBeInTheDocument()
+    expect(within(log).getByText('About Rose Alvarez')).toBeInTheDocument()
+
+    // A question about everyone stays about everyone.
+    await user.selectOptions(filter, '')
+    await user.type(input, 'Who takes it?{Enter}')
+    await within(log).findByRole('button', { name: 'Try again' })
+    await user.selectOptions(filter, 'r_frank')
+    await user.click(within(log).getByRole('button', { name: 'Try again for everyone' }))
+    expect(await within(log).findByText('Both take it.')).toBeInTheDocument()
+    expect(within(log).getByText('About everyone')).toBeInTheDocument()
+
+    // New questions are about the person selected now.
+    await user.type(input, 'And the dose?{Enter}')
+    expect(await within(log).findByText('1000 mg at bedtime.')).toBeInTheDocument()
+    expect(within(log).getByText('About Frank Alvarez')).toBeInTheDocument()
+    expect(requests.map((request) => request.recipientId)).toEqual(['r_rose', 'r_rose', null, null, 'r_frank'])
+  })
+
   it('waits for one answer at a time, and closing stops it', async () => {
     await logIn()
     let release = () => {}

@@ -7,6 +7,8 @@ export type ChatMessage =
       id: string
       role: 'user'
       text: string
+      /** The person it was asked about, or null for everyone. Switching people later doesn't change it. */
+      recipientId: string | null
       /** Why the question got no answer, shown with a way to send it again. */
       error?: string
     }
@@ -26,7 +28,7 @@ export type AssistantChat = {
   /** True while this circle's conversation waits for an answer. */
   pending: boolean
   ask: (question: string) => void
-  /** Sends a question that failed again. */
+  /** Sends a question that failed again, about the person it was first asked about. */
   retry: (messageId: string) => void
 }
 

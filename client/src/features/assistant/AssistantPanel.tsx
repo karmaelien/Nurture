@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type FormEvent, type KeyboardEvent, type Reac
 import { Link } from 'react-router'
 import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
+import type { CircleSummary } from '../../api/types.ts'
 import { controlClasses } from '../../components/ui/controlClasses.ts'
 import { AssistantLauncher } from './AssistantLauncher.tsx'
 import { ASSISTANT_PANEL_ID, useAssistant, type ChatMessage } from './chat.ts'
@@ -126,7 +127,14 @@ function AssistantPanel() {
         ) : (
           <ol className="flex flex-col gap-3">
             {messages.map((message) => (
-              <Message key={message.id} message={message} circleId={circle.id} onRetry={retry} onLeave={setOpen} />
+              <Message
+                key={message.id}
+                message={message}
+                circle={circle}
+                recipientId={recipientId}
+                onRetry={retry}
+                onLeave={setOpen}
+              />
             ))}
           </ol>
         )}
@@ -181,24 +189,30 @@ function AssistantPanel() {
 
 function Message({
   message,
-  circleId,
+  circle,
+  recipientId,
   onRetry,
   onLeave,
 }: {
   message: ChatMessage
-  circleId: string
+  circle: CircleSummary
+  recipientId: string | null
   onRetry: (messageId: string) => void
   onLeave: (open: boolean) => void
 }) {
   if (message.role === 'user') {
+    const about =
+      message.recipientId === null
+        ? 'everyone'
+        : (circle.recipients.find((person) => person.id === message.recipientId)?.name ?? 'someone no longer listed')
     return (
       <>
-        <li
-          data-question
-          className="max-w-[85%] self-end rounded-panel rounded-br-md bg-primary px-3.5 py-2 break-words whitespace-pre-line text-primary-foreground"
-        >
-          <span className="sr-only">You: </span>
-          {message.text}
+        <li data-question className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+          <p className="max-w-full text-right text-small break-words text-muted">About {about}</p>
+          <div className="max-w-full rounded-panel rounded-br-md bg-primary px-3.5 py-2 break-words whitespace-pre-line text-primary-foreground">
+            <span className="sr-only">You: </span>
+            {message.text}
+          </div>
         </li>
         {message.error && (
           <li>
@@ -207,9 +221,10 @@ function Message({
               <button
                 type="button"
                 onClick={() => onRetry(message.id)}
-                className="mt-1 font-semibold text-link underline underline-offset-2"
+                className="mt-1 text-left font-semibold break-words text-link underline underline-offset-2"
               >
-                Try again
+                {/* Say who it asks about when that isn't who is selected now. */}
+                {message.recipientId === recipientId ? 'Try again' : `Try again for ${about}`}
               </button>
             </Alert>
           </li>
@@ -228,7 +243,7 @@ function Message({
           <p>Based on</p>
           <ul className="mt-0.5 grid gap-0.5">
             {message.sources.map((source) => {
-              const href = sourceHref(circleId, source)
+              const href = sourceHref(circle.id, source)
               return (
                 <li key={`${source.kind}:${source.id}`} className="break-words">
                   {href ? (
