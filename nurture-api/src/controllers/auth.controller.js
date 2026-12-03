@@ -1,4 +1,4 @@
-import { z } from 'zod';
+const { z } = require('zod');
 const argon = require('argon2');
 const db = require('../config/db');
 const User = require('../models/user.model');
