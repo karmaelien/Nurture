@@ -27,33 +27,8 @@ exports.list = async (req, res, next) => {
   }
 };
 
-// POST /api/circles/:circleId/members
-exports.add = async (req, res, next) => {
-  try {
-    const parsed = addSchema.safeParse(req.body);
-    if (!parsed.success) {
-      throw httpError(400, 'validation_error',
-        "Provide the person's account email and a role.");
-    }
-    const { email, role } = parsed.data;
-
-    const user = await User.findByEmail(email);
-    if (!user) throw httpError(404, 'user_not_found', 'No account exists with that email.');
-
-    const member = await Member.create({
-      circleId: req.circleId,
-      userId: user.id,
-      displayName: user.username,
-      role,
-    });
-
-    res.status(201).json({
-      member: toMember({ ...member, username: user.username, email: user.email, phone: user.phone, timezone: user.timezone }, {}),
-    });
-  } catch (err) {
-    next(err);
-  }
-};
+// Sent whether or not the email has an account, so this endpoint can't be used to find out who uses Nurture.
+const ADDED = { message: "If that email belongs to a Nurture account, they're now in this circle." };
 
 // DELETE /api/circles/:circleId/members/:userId
 exports.remove = async (req, res, next) => {

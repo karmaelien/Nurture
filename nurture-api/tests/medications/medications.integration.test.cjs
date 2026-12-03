@@ -628,6 +628,11 @@ test(
       assert.equal(sends, 1);
       await db.query(
         fs
+          .readFileSync(path.join(migrationDir, '1795910400000_patient-assistance.sql'), 'utf8')
+          .split('-- Down Migration')[1],
+      );
+      await db.query(
+        fs
           .readFileSync(path.join(migrationDir, '1795737600000_medication-push.sql'), 'utf8')
           .split('-- Down Migration')[1],
       );

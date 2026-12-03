@@ -16,7 +16,7 @@ const setup = async (recipient = {}) => {
   const ann = await register('Ann');
   const ben = await register('Ben');
   const circle = await createCircle(ann.token, { recipient });
-  await addMember(ann.token, circle.id, ben.email);
+  await addMember(ann.token, circle.id, ben);
   return { ann, ben, circle, rose: circle.recipients[0] };
 };
 
