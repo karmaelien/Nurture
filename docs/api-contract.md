@@ -221,7 +221,7 @@ type AssistantTurn = {
 
 type AskAssistantRequest = {
   question: string // trimmed, 1-500 characters
-  recipientId: string | null // limit the answer to one person in the circle; null for everyone
+  recipientId: string | null // selected answer subject in this circle; null for everyone
   history: AssistantTurn[] // up to the last 10 turns, oldest first; [] for a new conversation
 }
 
@@ -910,11 +910,11 @@ old attempt from overwriting a newer retry. No automatic retry runs after a serv
 
 #### `POST /api/circles/:circleId/assistant/questions`
 
-Any member can ask a question about the circle in plain text. Body: `AskAssistantRequest`. The answer comes back in one response, with no streaming. The server keeps no conversation, so the client sends recent turns in `history` for follow-up questions like "and after that?". The client gives up after 30 seconds.
+Any member can ask a question about the circle in plain text. Body: `AskAssistantRequest`. The answer comes back in one response, with no streaming. The server keeps no conversation, so the client sends recent turns in `history` for follow-up questions like "and after that?". The server has a 25-second answer deadline; the client gives up after 30 seconds. Provider work is cancelled when the request times out or the client disconnects.
 
 - Answer only from data the asking user can already see: this circle's records, and only documents shared with them (see [RAG handoff](rag-handoff.md)). Take the user from the session, never from the body.
 - The first version answers from processed PDF documents only, so every source is a `document`. The other kinds are for adding more records later without changing this format.
-- When `recipientId` is set, answer about that person only.
+- When `recipientId` is set, validate that the person belongs to the circle and include their name as the answer subject. Retrieval filters to that recipient’s visible documents before ranking and limiting chunks. With null, retrieval covers all visible documents in the circle.
 - Every source must be a record in this circle that the user can open.
 - When the records don't answer the question, say so in `text` and return `sources: []`. That's a normal `200`, not an error.
 - Don't give medical advice. The client shows a note that answers can be wrong.
@@ -924,7 +924,7 @@ Any member can ask a question about the circle in plain text. Body: `AskAssistan
 | 200 | `{ answer: AssistantAnswer }` |
 | 400 | `validation_error` |
 | 404 | `not_found` (also when `recipientId` isn't in this circle) |
-| 429 | `rate_limited` (too many questions; the message says when to try again) |
+| 429 | `rate_limited` (10 questions per minute per authenticated user across circles, per server process; retry after one minute) |
 | 503 | `assistant_unavailable` (the model provider is down or not configured) |
 
 ## Patient Assistance

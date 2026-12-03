@@ -27,7 +27,7 @@ const embeddings = { async embed(texts) { return texts.map(() => axis(0)); } };
 let modelInputs;
 const openai = { chat: { completions: { async create(body) {
   modelInputs.push(body.messages[1].content);
-  return { choices: [{ message: { content: 'Answer [1].' } }] };
+  return { choices: [{ message: { content: JSON.stringify({ text: 'Answer.', citations: [1] }) } }] };
 } } } };
 
 let app;
@@ -46,8 +46,8 @@ async function addChunk(documentId, { content, page = 1, index = 0, vector = axi
     VALUES ($1,$2,$3,$4,$5,$6)`, [documentId, index, page, content, pgvector.toSql(vector), MODEL]);
 }
 
-const ask = (user, circleId = circle) => request(app).post(`/api/circles/${circleId}/chat`)
-  .set('x-test-user', user).send({ question: 'What dose of metformin?' });
+const ask = (user, circleId = circle) => request(app).post(`/api/circles/${circleId}/assistant/questions`)
+  .set('x-test-user', user).send({ question: 'What dose of metformin?', recipientId: null, history: [] });
 // The passage contents the model was shown for the last request, in order.
 const shown = () => [...modelInputs.at(-1).matchAll(/<passage [^>]*>\n([\s\S]*?)\n<\/passage>/g)].map(m => m[1]);
 
@@ -73,7 +73,7 @@ beforeEach(async () => {
   app = express();
   app.use(express.json());
   app.use((req, res, next) => { if (req.headers['x-test-user']) req.user = { id: Number(req.headers['x-test-user']) }; next(); });
-  app.use('/api/circles/:circleId/chat', createChatRouter({ db, embeddings, openai }));
+  app.use('/api/circles/:circleId/assistant', createChatRouter({ db, embeddings, openai }));
   app.use(errorHandler);
 });
 after(async () => { await pool.end(); });
@@ -82,7 +82,7 @@ test('returns circle-shared passages with citations that point at the document a
   const doc = await addDocument({ title: 'Discharge plan' });
   await addChunk(doc, { content: 'Metformin 500 mg twice daily.', page: 3 });
   const res = await ask(member).expect(200);
-  assert.deepEqual(res.body.citations, [{ n: 1, documentId: doc, title: 'Discharge plan', pageNumber: 3 }]);
+  assert.deepEqual(res.body.answer.sources, [{ kind: 'document', id: doc, label: 'Discharge plan · Page 3' }]);
   assert.deepEqual(shown(), ['Metformin 500 mg twice daily.']);
 });
 
@@ -106,7 +106,7 @@ test('a member without access gets no trace of a private document, even when it 
   const priv = await addDocument({ title: 'Private', sharing: 'selected', grants: [reader] });
   await addChunk(priv, { content: 'Secret passage' });
   const res = await ask(member).expect(200);
-  assert.deepEqual(res.body.citations, []);
+  assert.deepEqual(res.body.answer.sources, []);
   assert.equal(modelInputs.length, 0, 'the model must not be called with nothing to show');
   assert.doesNotMatch(JSON.stringify(res.body), /Secret passage|Private/);
 });
@@ -129,7 +129,7 @@ test('chunks from documents that are not ready are never retrieved', async () =>
     await addChunk(doc, { content: `${status} passage` });
   }
   const res = await ask(member).expect(200);
-  assert.deepEqual(res.body.citations, []);
+  assert.deepEqual(res.body.answer.sources, []);
   assert.equal(modelInputs.length, 0);
 });
 
@@ -177,4 +177,41 @@ test('deleting a document removes its chunks from future answers', async () => {
   await db.query('DELETE FROM care_documents WHERE id=$1', [doc]);
   await ask(member).expect(200);
   assert.equal(modelInputs.length, 0);
+});
+
+
+test('accepts the frontend payload and rejects a subject from another circle', async () => {
+  const doc = await addDocument({ title: 'Plan' });
+  await addChunk(doc, { content: 'Rose takes metformin.' });
+  await request(app).post(`/api/circles/${circle}/assistant/questions`)
+    .set('x-test-user', member).send({ question: 'What medication?', recipientId: recipient, history: [] }).expect(200);
+  assert.match(modelInputs.at(-1), /Subject: Rose/);
+  modelInputs = [];
+  await request(app).post(`/api/circles/${circle}/assistant/questions`)
+    .set('x-test-user', member).send({ question: 'What medication?', recipientId: otherRecipient, history: [] }).expect(404);
+  assert.equal(modelInputs.length, 0);
+});
+
+test('recipient selection filters before ranking and never falls back to another person', async () => {
+  const frank = await insert("INSERT INTO recipients(circle_id,name) VALUES ($1,'Frank')", [circle]);
+  try {
+    const roseDoc = await addDocument({ title: 'Rose plan' });
+    await addChunk(roseDoc, { content: 'Rose passage', vector: axis(1) });
+    const frankDoc = await addDocument({ title: 'Frank plan', recipientId: frank });
+    for (let i = 0; i < 7; i++) await addChunk(frankDoc, { content: 'Frank passage', index: i });
+    const selected = () => request(app).post(`/api/circles/${circle}/assistant/questions`)
+      .set('x-test-user', member).send({ question: 'What dose?', recipientId: recipient, history: [] });
+    const res = await selected().expect(200);
+    assert.deepEqual(shown(), ['Rose passage']);
+    assert.deepEqual(res.body.answer.sources.map(s => s.id), [roseDoc]);
+    await db.query('DELETE FROM care_documents WHERE id=$1', [roseDoc]);
+    modelInputs = [];
+    const empty = await selected().expect(200);
+    assert.deepEqual(empty.body.answer.sources, []);
+    assert.equal(modelInputs.length, 0);
+    await ask(member).expect(200);
+    assert.ok(shown().every(text => text === 'Frank passage'));
+  } finally {
+    await db.query('DELETE FROM recipients WHERE id=$1', [frank]);
+  }
 });

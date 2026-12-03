@@ -21,12 +21,14 @@ export type AssistantChat = {
   circle: CircleSummary | undefined
   /** The person the "Care profile" filter is set to, or null for everyone. */
   recipientId: string | null
+  setRecipientId: (id: string) => void
   messages: ChatMessage[]
   /** The question being typed, kept while the panel is closed. */
   draft: string
   setDraft: (draft: string) => void
   /** True while this circle's conversation waits for an answer. */
   pending: boolean
+  newChat: () => void
   ask: (question: string) => void
   /** Sends a question that failed again, about the person it was first asked about. */
   retry: (messageId: string) => void

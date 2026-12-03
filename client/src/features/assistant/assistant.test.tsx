@@ -99,19 +99,27 @@ describe('Ask Nurture', () => {
     ])
   })
 
-  it('asks about the person chosen in Care profile', async () => {
+  it('selects a person inside the chatbot and keeps the page filter in sync', async () => {
     await logIn()
     const requests = answerWith({ text: 'Her plan covers two visits.', sources: [] })
     const user = userEvent.setup()
     renderApp('/app')
-    await user.selectOptions(await screen.findByLabelText('Care profile'), 'r_rose')
     const panel = await openPanel(user)
+    const selector = within(panel).getByRole('combobox', { name: 'Ask about' })
+    expect(selector).toHaveValue('')
+    await user.selectOptions(selector, 'r_rose')
+    expect(screen.getByLabelText('Care profile')).toHaveValue('r_rose')
 
     expect(within(panel).getByText('Alvarez family · About Rose Alvarez')).toBeInTheDocument()
     expect(within(panel).getByText(/from Rose Alvarez’s PDF documents/)).toBeInTheDocument()
     await user.click(within(panel).getByRole('button', { name: 'What does the insurance cover?' }))
     await within(conversation()).findByText('Her plan covers two visits.')
     expect(requests[0].recipientId).toBe('r_rose')
+    await user.selectOptions(selector, '')
+    expect(screen.getByLabelText('Care profile')).toHaveValue('')
+    await user.type(within(panel).getByRole('textbox', { name: 'Ask a question' }), 'What do the notes say?{Enter}')
+    await waitFor(() => expect(requests).toHaveLength(2))
+    expect(requests[1].recipientId).toBeNull()
   })
 
   it('shows answers as plain text, and links each kind of source it knows', async () => {
@@ -307,4 +315,56 @@ describe('Ask Nurture', () => {
     expect(await screen.findByRole('heading', { name: 'Log in to Nurture' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Ask Nurture' })).not.toBeInTheDocument()
   })
+})
+
+
+it('New chat clears conversation and draft, keeps the subject, and sends empty history', async () => {
+  await logIn()
+  const requests = answerWith({ text: 'An answer.', sources: [] })
+  const user = userEvent.setup()
+  renderApp('/app')
+  const panel = await openPanel(user)
+  await user.selectOptions(within(panel).getByLabelText('Ask about'), 'r_rose')
+  const input = within(panel).getByRole('textbox', { name: 'Ask a question' })
+  await user.type(input, 'First question{Enter}')
+  await within(conversation()).findByText('An answer.')
+  await user.type(input, 'Unsent draft')
+  await user.click(within(panel).getByRole('button', { name: 'New chat' }))
+  expect(input).toHaveValue('')
+  expect(within(conversation()).queryByText('An answer.')).not.toBeInTheDocument()
+  expect(within(panel).getByLabelText('Ask about')).toHaveValue('r_rose')
+  await user.type(input, 'Fresh question{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toEqual({ question: 'Fresh question', recipientId: 'r_rose', history: [] })
+})
+
+it('New chat cancels a pending answer and allows a fresh question immediately', async () => {
+  await logIn()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const requests: AskAssistantRequest[] = []
+  server.use(http.post(url, async ({ request }) => {
+    requests.push(await request.json() as AskAssistantRequest)
+    if (requests.length === 1) {
+      await gate
+      return HttpResponse.json({ answer: { text: 'Old answer', sources: [] } })
+    }
+    return HttpResponse.json({ answer: { text: 'Fresh answer', sources: [] } })
+  }))
+  const user = userEvent.setup()
+  renderApp('/app')
+  const panel = await openPanel(user)
+  const input = within(panel).getByRole('textbox', { name: 'Ask a question' })
+  try {
+    await user.type(input, 'Old question{Enter}')
+    await waitFor(() => expect(requests).toHaveLength(1))
+    await user.click(within(panel).getByRole('button', { name: 'New chat' }))
+    await user.type(input, 'Fresh question{Enter}')
+    await within(conversation()).findByText('Fresh answer')
+    expect(requests[1].history).toEqual([])
+    expect(within(conversation()).queryByText('Old question')).not.toBeInTheDocument()
+  } finally {
+    release()
+  }
+  expect(within(conversation()).queryByText('Old answer')).not.toBeInTheDocument()
 })
