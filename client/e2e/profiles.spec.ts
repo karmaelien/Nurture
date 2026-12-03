@@ -5,7 +5,7 @@ test('browses the family, edits a person, and updates your own profile', async (
   await page.getByLabel('Email').fill('demo@nurture.app')
   await page.getByLabel('Password', { exact: true }).fill('caregiver123')
   await page.getByRole('button', { name: 'Log in' }).click()
-  await expect(page.getByRole('heading', { name: 'A little clarity for your day.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
   // On phones the Family tab may start scrolled out of view; clicking scrolls it in.
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Family' }).click()

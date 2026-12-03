@@ -5,6 +5,8 @@ import {
   AppointmentCompletionContext,
   useAppointmentCompletionState,
 } from '../features/appointments/appointment-completion.ts'
+import { AssistantLayout } from '../features/assistant/AssistantPanel.tsx'
+import { AssistantProvider } from '../features/assistant/AssistantProvider.tsx'
 import { useRequiredSession } from '../features/auth/session.ts'
 import { AppHeader } from './AppHeader.tsx'
 
@@ -16,13 +18,15 @@ export function AppLayout() {
     await queryClient.invalidateQueries({ queryKey: ['care', user.id, circleId, 'appointments'] })
   })
   return (
-    <div className="min-h-dvh">
-      <AppHeader />
-      <AppointmentCompletionContext.Provider value={completion}>
-        <Outlet />
-      </AppointmentCompletionContext.Provider>
-      {/* Reset new-page scroll, restore history positions, and honor dashboard section links. */}
-      <ScrollRestoration />
-    </div>
+    <AssistantProvider>
+      <AssistantLayout>
+        <AppHeader />
+        <AppointmentCompletionContext.Provider value={completion}>
+          <Outlet />
+        </AppointmentCompletionContext.Provider>
+        {/* Reset new-page scroll, restore history positions, and honor dashboard section links. */}
+        <ScrollRestoration />
+      </AssistantLayout>
+    </AssistantProvider>
   )
 }
