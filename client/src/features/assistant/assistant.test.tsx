@@ -48,22 +48,22 @@ describe('Ask Nurture', () => {
     expect(within(panel).getByRole('textbox', { name: 'Ask a question' })).toHaveFocus()
     expect(within(panel).getByRole('heading', { name: 'What would you like to know?' })).toBeInTheDocument()
 
-    // The real mock answers from the demo data.
-    await user.click(within(panel).getByRole('button', { name: 'What tasks are overdue?' }))
+    // The real mock answers from the demo documents.
+    await user.click(within(panel).getByRole('button', { name: 'What does the insurance cover?' }))
     const log = conversation()
-    expect(within(log).getByText('What tasks are overdue?')).toBeInTheDocument()
-    expect(await within(log).findByText('Overdue tasks:')).toBeInTheDocument()
-    expect(within(log).getByText(/^• Pick up prescription, Rose Alvarez \(was due /)).toBeInTheDocument()
-    const source = within(log).getByRole('link', { name: 'Pick up prescription' })
-    expect(source).toHaveAttribute('href', '/app/tasks?circleId=c_demo')
+    expect(within(log).getByText('What does the insurance cover?')).toBeInTheDocument()
+    expect(await within(log).findByText('These documents look related:')).toBeInTheDocument()
+    expect(within(log).getByText('• Insurance coverage, Rose Alvarez')).toBeInTheDocument()
+    const source = within(log).getByRole('link', { name: 'Insurance coverage' })
+    expect(source).toHaveAttribute('href', '/app/documents?circleId=c_demo')
 
     // On wide screens the panel sits beside the page, so it stays open while the page changes.
     await user.click(source)
-    // The tasks page loads on demand, so the move finishes a moment later.
-    await waitFor(() => expect(router.state.location.pathname).toBe('/app/tasks'))
-    expect(await screen.findByRole('heading', { name: 'Tasks', level: 1 })).toBeInTheDocument()
+    // The documents page loads on demand, so the move finishes a moment later.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/documents'))
+    expect(await screen.findByRole('heading', { name: 'Care documents', level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: 'Ask Nurture' })).toBeInTheDocument()
-    expect(within(conversation()).getByText('Overdue tasks:')).toBeInTheDocument()
+    expect(within(conversation()).getByText('These documents look related:')).toBeInTheDocument()
   })
 
   it('sends typed questions on Enter, with earlier turns for follow-ups', async () => {
@@ -101,16 +101,16 @@ describe('Ask Nurture', () => {
 
   it('asks about the person chosen in Care profile', async () => {
     await logIn()
-    const requests = answerWith({ text: 'Rose has two open tasks.', sources: [] })
+    const requests = answerWith({ text: 'Her plan covers two visits.', sources: [] })
     const user = userEvent.setup()
     renderApp('/app')
     await user.selectOptions(await screen.findByLabelText('Care profile'), 'r_rose')
     const panel = await openPanel(user)
 
     expect(within(panel).getByText('Alvarez family · About Rose Alvarez')).toBeInTheDocument()
-    expect(within(panel).getByText(/from Rose Alvarez’s appointments/)).toBeInTheDocument()
-    await user.click(within(panel).getByRole('button', { name: 'What tasks are overdue?' }))
-    await within(conversation()).findByText('Rose has two open tasks.')
+    expect(within(panel).getByText(/from Rose Alvarez’s PDF documents/)).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'What does the insurance cover?' }))
+    await within(conversation()).findByText('Her plan covers two visits.')
     expect(requests[0].recipientId).toBe('r_rose')
   })
 

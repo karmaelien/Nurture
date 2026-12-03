@@ -26,20 +26,20 @@ test('asks Nurture about the circle and follows a source', async ({ page, isMobi
     await expect(panel.getByRole('textbox', { name: 'Ask a question' })).toBeFocused()
   }
 
-  await panel.getByRole('button', { name: 'What tasks are overdue?' }).click()
+  await panel.getByRole('button', { name: 'What does the insurance cover?' }).click()
   const log = panel.getByRole('log', { name: 'Conversation' })
-  await expect(log.getByText('Overdue tasks:')).toBeVisible()
-  await expect(log.getByText(/^• Pick up prescription, Rose Alvarez \(was due /)).toBeVisible()
+  await expect(log.getByText('These documents look related:')).toBeVisible()
+  await expect(log.getByText('• Insurance coverage, Rose Alvarez')).toBeVisible()
 
-  await log.getByRole('link', { name: 'Pick up prescription' }).click()
-  await expect(page).toHaveURL(/\/app\/tasks\?circleId=c_demo$/)
-  await expect(page.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible()
+  await log.getByRole('link', { name: 'Insurance coverage' }).click()
+  await expect(page).toHaveURL(/\/app\/documents\?circleId=c_demo$/)
+  await expect(page.getByRole('heading', { name: 'Care documents', level: 1 })).toBeVisible()
   if (isMobile) {
     // The panel closes so the page shows; the conversation is still there when it reopens.
     await expect(panel).toBeHidden()
     await launcher.click()
   }
-  await expect(panel.getByText('Overdue tasks:')).toBeVisible()
+  await expect(panel.getByText('These documents look related:')).toBeVisible()
 
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()

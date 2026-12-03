@@ -10,7 +10,11 @@ import { ASSISTANT_PANEL_ID, useAssistant, type ChatMessage } from './chat.ts'
 import { MAX_QUESTION_LENGTH } from './schemas.ts'
 import { sourceHref } from './sources.ts'
 
-const SUGGESTIONS = ['What’s coming up this week?', 'Which medications are due today?', 'What tasks are overdue?']
+const SUGGESTIONS = [
+  'What do the visit notes say?',
+  'What does the insurance cover?',
+  'What are the medication instructions?',
+]
 // Show the character count once a question gets close to the limit.
 const COUNT_FROM = MAX_QUESTION_LENGTH - 100
 
@@ -102,8 +106,7 @@ function AssistantPanel() {
           <div className="flex min-h-full flex-col justify-end">
             <h3 className="font-semibold">What would you like to know?</h3>
             <p className="mt-1 text-small text-muted">
-              I can answer simple questions from {person ? `${person.name}’s` : 'this circle’s'} appointments,
-              medications, tasks, expenses and documents.
+              I can answer simple questions from {person ? `${person.name}’s` : 'this circle’s'} PDF documents.
             </p>
             <ul className="mt-4 grid gap-2">
               {SUGGESTIONS.map((suggestion) => (

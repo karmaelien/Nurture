@@ -913,6 +913,7 @@ old attempt from overwriting a newer retry. No automatic retry runs after a serv
 Any member can ask a question about the circle in plain text. Body: `AskAssistantRequest`. The answer comes back in one response, with no streaming. The server keeps no conversation, so the client sends recent turns in `history` for follow-up questions like "and after that?". The client gives up after 30 seconds.
 
 - Answer only from data the asking user can already see: this circle's records, and only documents shared with them (see [RAG handoff](rag-handoff.md)). Take the user from the session, never from the body.
+- The first version answers from processed PDF documents only, so every source is a `document`. The other kinds are for adding more records later without changing this format.
 - When `recipientId` is set, answer about that person only.
 - Every source must be a record in this circle that the user can open.
 - When the records don't answer the question, say so in `text` and return `sources: []`. That's a normal `200`, not an error.
