@@ -46,7 +46,8 @@ function AssistantPanel() {
 
   // Move focus into the panel. On phones, focusing the text box would open the keyboard over the
   // suggestions, so the panel itself takes focus there.
-  useEffect(() => (onPhone() ? panel.current : input.current)?.focus(), [])
+  const focusPanel = () => (onPhone() ? panel.current : input.current)?.focus()
+  useEffect(focusPanel, [])
   // Bring the latest question to the top, so a long answer below it is read from its start.
   useEffect(() => {
     const questions = log.current?.querySelectorAll<HTMLElement>('[data-question]')
@@ -115,7 +116,11 @@ function AssistantPanel() {
                   <button
                     type="button"
                     disabled={pending}
-                    onClick={() => ask(suggestion)}
+                    onClick={() => {
+                      // This button goes away, and would take focus out of the panel with it.
+                      focusPanel()
+                      ask(suggestion)
+                    }}
                     className="w-full rounded-control border border-line-strong bg-surface px-3.5 py-2.5 text-left text-small hover:bg-wash disabled:opacity-60"
                   >
                     {suggestion}
@@ -132,7 +137,10 @@ function AssistantPanel() {
                 message={message}
                 circle={circle}
                 recipientId={recipientId}
-                onRetry={retry}
+                onRetry={(messageId) => {
+                  focusPanel()
+                  retry(messageId)
+                }}
                 onLeave={setOpen}
               />
             ))}

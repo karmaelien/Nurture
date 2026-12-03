@@ -222,6 +222,28 @@ describe('Ask Nurture', () => {
     expect(requests.map((request) => request.recipientId)).toEqual(['r_rose', 'r_rose', null, null, 'r_frank'])
   })
 
+  it('keeps focus in the panel after a suggestion or Try again, so Escape still closes it', async () => {
+    await logIn()
+    answerWith(
+      HttpResponse.json({ error: { code: 'assistant_unavailable', message: 'Not available.' } }, { status: 503 }),
+      {
+        text: 'An answer.',
+        sources: [],
+      },
+    )
+    const user = userEvent.setup()
+    renderApp('/app')
+    const panel = await openPanel(user)
+    const input = within(panel).getByRole('textbox', { name: 'Ask a question' })
+    await user.click(within(panel).getByRole('button', { name: 'What does the insurance cover?' }))
+    expect(input).toHaveFocus()
+    await user.click(await within(panel).findByRole('button', { name: 'Try again' }))
+    expect(await within(panel).findByText('An answer.')).toBeInTheDocument()
+    expect(input).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('complementary', { name: 'Ask Nurture' })).not.toBeInTheDocument()
+  })
+
   it('waits for one answer at a time, and closing stops it', async () => {
     await logIn()
     let release = () => {}
