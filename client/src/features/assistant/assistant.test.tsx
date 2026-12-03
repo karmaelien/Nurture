@@ -317,7 +317,6 @@ describe('Ask Nurture', () => {
   })
 })
 
-
 it('New chat clears conversation and draft, keeps the subject, and sends empty history', async () => {
   await logIn()
   const requests = answerWith({ text: 'An answer.', sources: [] })
@@ -341,16 +340,20 @@ it('New chat clears conversation and draft, keeps the subject, and sends empty h
 it('New chat cancels a pending answer and allows a fresh question immediately', async () => {
   await logIn()
   let release!: () => void
-  const gate = new Promise<void>((resolve) => { release = resolve })
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
   const requests: AskAssistantRequest[] = []
-  server.use(http.post(url, async ({ request }) => {
-    requests.push(await request.json() as AskAssistantRequest)
-    if (requests.length === 1) {
-      await gate
-      return HttpResponse.json({ answer: { text: 'Old answer', sources: [] } })
-    }
-    return HttpResponse.json({ answer: { text: 'Fresh answer', sources: [] } })
-  }))
+  server.use(
+    http.post(url, async ({ request }) => {
+      requests.push((await request.json()) as AskAssistantRequest)
+      if (requests.length === 1) {
+        await gate
+        return HttpResponse.json({ answer: { text: 'Old answer', sources: [] } })
+      }
+      return HttpResponse.json({ answer: { text: 'Fresh answer', sources: [] } })
+    }),
+  )
   const user = userEvent.setup()
   renderApp('/app')
   const panel = await openPanel(user)

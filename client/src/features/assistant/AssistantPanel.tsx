@@ -39,7 +39,19 @@ export function AssistantLayout({ children }: { children: ReactNode }) {
 }
 
 function AssistantPanel() {
-  const { setOpen, circle, recipientId, setRecipientId, messages, pending, ask, newChat, retry, draft: question, setDraft } = useAssistant()
+  const {
+    setOpen,
+    circle,
+    recipientId,
+    setRecipientId,
+    messages,
+    pending,
+    ask,
+    newChat,
+    retry,
+    draft: question,
+    setDraft,
+  } = useAssistant()
   const id = useId()
   const panel = useRef<HTMLElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -96,7 +108,10 @@ function AssistantPanel() {
         </div>
         <button
           type="button"
-          onClick={() => { newChat(); focusPanel() }}
+          onClick={() => {
+            newChat()
+            focusPanel()
+          }}
           className="shrink-0 rounded-control px-2 py-2 text-small font-semibold text-primary hover:bg-wash"
         >
           New chat
