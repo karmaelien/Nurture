@@ -87,6 +87,23 @@ const User = {
         [userId]
       );
     },
+
+    setResetToken: async (userId, tokenHash, conn = db) => {
+      await conn.query(
+        `UPDATE users SET reset_token_hash = $1, reset_token_expires_at = now() + interval '1 hour' WHERE id = $2`,
+        [tokenHash, userId]
+      );
+    },
+
+    resetPassword: async (tokenHash, passwordHash, conn = db) => {
+      const { rows } = await conn.query(
+        `UPDATE users SET reset_token_hash = NULL, reset_token_expires_at = NULL, password_hash = $1
+        WHERE reset_token_hash = $2 AND reset_token_expires_at > now()
+        RETURNING id`,
+        [passwordHash, tokenHash]
+      );
+      return rows[0] || null;
+    },
 };
 
 
