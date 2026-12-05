@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '../../api/client.ts'
 import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
@@ -12,6 +12,8 @@ import { useLogin } from './session.ts'
 
 export function LoginPage() {
   const login = useLogin()
+  const [searchParams] = useSearchParams()
+  const passwordReset = searchParams.get('reset') === 'done'
   const {
     register,
     handleSubmit,
@@ -34,6 +36,11 @@ export function LoginPage() {
       <p className="mt-2 text-muted">Welcome back.</p>
 
       <form noValidate onSubmit={onSubmit} className="mt-8 grid gap-5">
+        {passwordReset && !errors.root && (
+          <Alert tone="success">
+            Your password has been changed, and you've been logged out on every device. Log in with your new password.
+          </Alert>
+        )}
         {errors.root && <Alert tone="danger">{errors.root.message}</Alert>}
         <TextField
           label="Email"
@@ -46,6 +53,11 @@ export function LoginPage() {
           label="Password"
           autoComplete="current-password"
           error={errors.password?.message}
+          hint={
+            <Link to="/forgot-password" className="link">
+              Forgot your password?
+            </Link>
+          }
           {...register('password')}
         />
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-1">

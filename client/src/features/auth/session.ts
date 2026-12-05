@@ -49,18 +49,24 @@ export function useRegister() {
   return useMutation({ mutationFn: authApi.register, onSuccess: startSession })
 }
 
+/** Full page loads go through here, so tests can observe them. */
+export const pageNavigation = { replace: (path: string) => window.location.replace(path) }
+
+/**
+ * Ends the session on this device and loads `destination` fresh. Never throws, so it signs out locally
+ * even when the server is unreachable. Pass `revokeOnServer: false` when the server already revoked the
+ * session, as after a password reset.
+ */
+export async function signOut(destination = '/login', { revokeOnServer = true } = {}) {
+  // Push reminders are delivered to family members, not sessions, so this device has to unsubscribe itself.
+  await disableMedicationNotifications().catch(() => undefined)
+  if (revokeOnServer) await authApi.logout().catch(() => undefined)
+  clearToken()
+  // A full page load guarantees no cached care data survives in memory,
+  // which matters on computers that family members share.
+  pageNavigation.replace(destination)
+}
+
 export function useLogout() {
-  return useMutation({
-    // Log out locally even if the server is unreachable.
-    mutationFn: async () => {
-      await disableMedicationNotifications().catch(() => undefined)
-      await authApi.logout().catch(() => undefined)
-    },
-    onSettled: () => {
-      clearToken()
-      // A full page load guarantees no cached care data survives in memory,
-      // which matters on computers that family members share.
-      window.location.replace('/login')
-    },
-  })
+  return useMutation({ mutationFn: () => signOut() })
 }
