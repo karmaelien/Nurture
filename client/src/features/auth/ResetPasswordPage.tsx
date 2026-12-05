@@ -1,25 +1,44 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useSearchParams } from 'react-router'
 import { authApi } from '../../api/auth.ts'
 import { ApiError, errorMessage } from '../../api/client.ts'
-import { clearToken } from '../../api/token.ts'
-import type { Session } from '../../api/types.ts'
 import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { PasswordField } from '../../components/ui/Field.tsx'
 import { MIN_PASSWORD_LENGTH, resetPasswordSchema } from './schemas.ts'
-import { sessionKey } from './session.ts'
+import { signOut } from './session.ts'
+
+// The token leaves the address bar as soon as the page opens, so it doesn't linger in history.
+// sessionStorage keeps it for refreshes in this tab until the reset succeeds or the server rejects it.
+export const RESET_TOKEN_KEY = 'nurture.passwordResetToken'
+
+function rememberToken(token: string | null) {
+  try {
+    if (token) sessionStorage.setItem(RESET_TOKEN_KEY, token)
+    else sessionStorage.removeItem(RESET_TOKEN_KEY)
+  } catch {
+    // Without storage the link still works; it just won't survive a refresh.
+  }
+}
+
+function rememberedToken() {
+  try {
+    return sessionStorage.getItem(RESET_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
 
 export function ResetPasswordPage() {
-  const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
-  // Read the token once, then take it out of the address bar so it doesn't linger in history.
-  const [token] = useState(() => searchParams.get('token'))
+  const [token] = useState(() => {
+    const fromUrl = searchParams.get('token')
+    if (fromUrl) rememberToken(fromUrl)
+    return fromUrl ?? rememberedToken()
+  })
   const [linkInvalid, setLinkInvalid] = useState(false)
-  const [done, setDone] = useState(false)
   const {
     register,
     handleSubmit,
@@ -35,14 +54,18 @@ export function ResetPasswordPage() {
     if (!token) return
     try {
       await authApi.resetPassword({ token, newPassword: password })
-      // The reset signs out every device, including this one.
-      clearToken()
-      queryClient.setQueryData<Session | null>(sessionKey, null)
-      setDone(true)
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'invalid_token') setLinkInvalid(true)
-      else setError('root', { message: errorMessage(error) })
+      if (error instanceof ApiError && error.code === 'invalid_token') {
+        rememberToken(null)
+        setLinkInvalid(true)
+      } else {
+        setError('root', { message: errorMessage(error) })
+      }
+      return
     }
+    rememberToken(null)
+    // The server already revoked every session, so this only cleans up this device, the same way logout does.
+    await signOut('/login?reset=done', { revokeOnServer: false })
   })
 
   return (
@@ -51,14 +74,7 @@ export function ResetPasswordPage() {
       <meta name="referrer" content="no-referrer" />
       <h1 className="font-display text-h1 font-bold">Choose a new password</h1>
 
-      {done ? (
-        <div className="mt-8 grid gap-6">
-          <Alert tone="success">Your password has been changed, and you've been logged out on every device.</Alert>
-          <Link to="/login" className="link text-center">
-            Log in with your new password
-          </Link>
-        </div>
-      ) : !token || linkInvalid ? (
+      {!token || linkInvalid ? (
         <div className="mt-8 grid gap-6">
           <Alert tone="danger">This reset link is invalid or has expired. Links work once and last 1 hour.</Alert>
           <Link to="/forgot-password" className="link text-center">
