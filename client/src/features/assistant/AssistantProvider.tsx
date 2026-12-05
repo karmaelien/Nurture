@@ -24,7 +24,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   // Pages under /app/circles/:circleId are about that circle, as in AppHeader.
   const { circleId } = useParams()
   const circle = circles.find((item) => item.id === circleId) ?? selection.circle
-  const { recipientId } = useCareSelection(circle ?? NO_CIRCLE)
+  const { recipientId, setRecipientId } = useCareSelection(circle ?? NO_CIRCLE)
 
   const [open, setOpenState] = useState(false)
   const [draft, setDraft] = useState('')
@@ -51,19 +51,22 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
           signal: controller.signal,
         },
       )
-      .then((answer) =>
+      .then((answer) => {
+        if (requests.current.get(target.id) !== controller) return
         update(target.id, (messages) => [
           ...messages,
           { id: nextId(), role: 'assistant', text: answer.text, sources: answer.sources },
-        ]),
-      )
+        ])
+      })
       .catch((error: unknown) => {
+        if (requests.current.get(target.id) !== controller) return
         const reason = controller.signal.aborted ? 'Stopped when the panel closed.' : errorMessage(error)
         update(target.id, (messages) =>
           messages.map((item) => (item.id === message.id ? { ...message, error: reason } : item)),
         )
       })
       .finally(() => {
+        if (requests.current.get(target.id) !== controller) return
         requests.current.delete(target.id)
         setPendingCircles((previous) => {
           const next = new Set(previous)
@@ -78,6 +81,19 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
   const ask = (question: string) => {
     const trimmed = question.trim()
     if (circle && trimmed) send(circle, trimmed, recipientId || null, messages)
+  }
+
+  const newChat = () => {
+    if (!circle) return
+    requests.current.get(circle.id)?.abort()
+    requests.current.delete(circle.id)
+    setPendingCircles((previous) => {
+      const next = new Set(previous)
+      next.delete(circle.id)
+      return next
+    })
+    update(circle.id, () => [])
+    setDraft('')
   }
 
   // A failed question moves to the end, so its answer follows it.
@@ -113,11 +129,13 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
         setOpen,
         circle,
         recipientId: recipientId || null,
+        setRecipientId,
         messages,
         draft,
         setDraft,
         pending: circle !== undefined && pendingCircles.has(circle.id),
         ask,
+        newChat,
         retry,
       }}
     >

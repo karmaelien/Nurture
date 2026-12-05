@@ -20,7 +20,7 @@ if (process.env.ENABLE_APPOINTMENTS_API === 'true') {
 if (process.env.ENABLE_EXPENSES_API === 'true') {
   router.use('/:circleId/expenses', require('./expenses.routes')());
 }
-router.use('/:circleId/chat', requirePermission('circle:view'), require('./chat.routes')());
+router.use('/:circleId/assistant', requirePermission('circle:view'), require('./chat.routes')());
 
 // Keep the new PostgreSQL medication endpoints staged until the real API is enabled.
 if (process.env.ENABLE_MEDICATIONS_API === 'true') {
