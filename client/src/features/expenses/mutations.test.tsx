@@ -57,7 +57,7 @@ describe('expense mutations', () => {
     await act(async () => {
       await result.current.update.mutateAsync({
         expenseId: id,
-        body: { amountCents: 2500, category: 'other', recipientId: 'r_frank' },
+        body: { version: 1, amountCents: 2500, category: 'other', recipientId: 'r_frank' },
       })
     })
     await waitFor(() => expect(result.current.medication.data).toEqual([]))
@@ -68,11 +68,11 @@ describe('expense mutations', () => {
       description: 'Pharmacy',
     })
     await act(async () => {
-      await result.current.remove.mutateAsync(id)
+      await result.current.remove.mutateAsync({ expenseId: id, version: 2 })
     })
     await waitFor(() => expect(result.current.all.data).toEqual([]))
     expect(readDb().care.expenses).toEqual([])
-    await expect(careApi.deleteExpense('c_demo', id)).rejects.toMatchObject({ status: 404 })
+    await expect(careApi.deleteExpense('c_demo', id, 2)).rejects.toMatchObject({ status: 404 })
   })
 
   it.each([
@@ -95,14 +95,14 @@ describe('expense mutations', () => {
     expect(readDb().care.expenses).toHaveLength(0)
     const { expense } = await careApi.createExpense('c_demo', body)
     await expect(
-      request(`/api/circles/c_demo/expenses/${expense.id}`, { method: 'PATCH', body: invalid }),
+      request(`/api/circles/c_demo/expenses/${expense.id}`, { method: 'PATCH', body: { ...invalid, version: 1 } }),
     ).rejects.toMatchObject({ status: 400 })
     expect(readDb().care.expenses).toEqual([expense])
   })
 
   it('rejects empty updates and invalid category filters', async () => {
     const { expense } = await careApi.createExpense('c_demo', body)
-    await expect(careApi.updateExpense('c_demo', expense.id, {})).rejects.toMatchObject({ status: 400 })
+    await expect(careApi.updateExpense('c_demo', expense.id, { version: 1 })).rejects.toMatchObject({ status: 400 })
     await expect(
       request('/api/circles/c_demo/expenses?fromDate=2026-11-01&toDate=2026-12-01&category=bad'),
     ).rejects.toMatchObject({ status: 400 })
@@ -130,19 +130,21 @@ describe('expense mutations', () => {
     await expect(careApi.createExpense('c_demo', { ...body, recipientId: 'r_other' })).rejects.toMatchObject({
       status: 404,
     })
-    await expect(careApi.updateExpense('c_demo', expense.id, { recipientId: 'r_other' })).rejects.toMatchObject({
+    await expect(
+      careApi.updateExpense('c_demo', expense.id, { version: 1, recipientId: 'r_other' }),
+    ).rejects.toMatchObject({
       status: 404,
     })
-    await expect(careApi.updateExpense('c_other', expense.id, {})).rejects.toMatchObject({ status: 404 })
-    await expect(careApi.deleteExpense('c_other', expense.id)).rejects.toMatchObject({ status: 404 })
+    await expect(careApi.updateExpense('c_other', expense.id, { version: 1 })).rejects.toMatchObject({ status: 404 })
+    await expect(careApi.deleteExpense('c_other', expense.id, 1)).rejects.toMatchObject({ status: 404 })
     const outsider = await authApi.register({ name: 'Outside', email: 'outside@example.test', password: 'password123' })
     for (const token of [outsider.token, null]) {
       if (token) setToken(token)
       else clearToken()
       const status = token ? 404 : 401
       await expect(careApi.createExpense('c_demo', body)).rejects.toMatchObject({ status })
-      await expect(careApi.updateExpense('c_demo', expense.id, {})).rejects.toMatchObject({ status })
-      await expect(careApi.deleteExpense('c_demo', expense.id)).rejects.toMatchObject({ status })
+      await expect(careApi.updateExpense('c_demo', expense.id, { version: 1 })).rejects.toMatchObject({ status })
+      await expect(careApi.deleteExpense('c_demo', expense.id, 1)).rejects.toMatchObject({ status })
     }
     expect(readDb().care.expenses).toEqual([expense])
   })
@@ -154,8 +156,22 @@ describe('expense mutations', () => {
     const results = await Promise.all([careApi.createExpense('c_demo', body), careApi.createExpense('c_demo', body)])
     expect(new Set(results.map((result) => result.expense.id)).size).toBe(2)
     expect(readDb().care.expenses).toHaveLength(2)
-    await careApi.updateExpense('c_demo', results[0].expense.id, { amountCents: 500 })
-    await careApi.deleteExpense('c_demo', results[1].expense.id)
+    await careApi.updateExpense('c_demo', results[0].expense.id, { amountCents: 500, version: 1 })
+    await careApi.deleteExpense('c_demo', results[1].expense.id, 1)
     expect(readDb().care.expenses[0].amountCents).toBe(500)
   })
+})
+
+it('rejects two drafts at the same version and preserves the winner against stale deletion', async () => {
+  const { expense } = await careApi.createExpense('c_demo', body)
+  const results = await Promise.allSettled([
+    careApi.updateExpense('c_demo', expense.id, { description: 'First draft', version: 1 }),
+    careApi.updateExpense('c_demo', expense.id, { amountCents: 2500, version: 1 }),
+  ])
+  expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+  expect(results.find((result) => result.status === 'rejected')).toMatchObject({ reason: { status: 409 } })
+  const saved = readDb().care.expenses[0]
+  expect(saved.version).toBe(2)
+  await expect(careApi.deleteExpense('c_demo', expense.id, 1)).rejects.toMatchObject({ status: 409 })
+  expect(readDb().care.expenses[0]).toEqual(saved)
 })

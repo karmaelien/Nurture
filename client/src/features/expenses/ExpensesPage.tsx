@@ -5,7 +5,7 @@ import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { useCircleSelection } from '../circles/selection.ts'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { CircleSummary, Expense, ExpenseCategory } from '../../api/types.ts'
-import { errorMessage } from '../../api/client.ts'
+import { ApiError, errorMessage } from '../../api/client.ts'
 import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { SelectField, TextField } from '../../components/ui/Field.tsx'
@@ -75,11 +75,12 @@ export function ExpenseForm({
   const [today] = useState(() => dateString(new Date()))
   const [date, setDate] = useState(() => expense?.incurredOn ?? today)
   const [error, setError] = useState('')
+  const [conflict, setConflict] = useState(false)
   const saving = useRef(false)
   const pending = create.isPending || update.isPending
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (saving.current) return
+    if (saving.current || conflict) return
     const parsed = createExpenseSchema.safeParse({
       description,
       recipientId,
@@ -88,7 +89,14 @@ export function ExpenseForm({
       currency: 'USD',
       incurredOn: date,
       medicationId: category === 'medication' && medicationId ? medicationId : null,
-      refillSize: category === 'medication' && medicationId ? refillSize.trim() : null,
+      refillSize:
+        category === 'medication'
+          ? medicationId
+            ? refillSize.trim()
+            : !expense?.medicationId
+              ? (expense?.refillSize ?? null)
+              : null
+          : null,
     })
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || !parsed.success) {
       setError(
@@ -111,11 +119,13 @@ export function ExpenseForm({
     }
     saving.current = true
     try {
-      if (expense) await update.mutateAsync({ expenseId: expense.id, body: parsed.data })
+      if (expense)
+        await update.mutateAsync({ expenseId: expense.id, body: { ...parsed.data, version: expense.version ?? 1 } })
       else await create.mutateAsync(parsed.data)
       onClose(true)
     } catch (cause) {
       setError(errorMessage(cause))
+      if (cause instanceof ApiError && [401, 403, 404, 409].includes(cause.status)) setConflict(true)
     } finally {
       saving.current = false
     }
@@ -128,7 +138,7 @@ export function ExpenseForm({
       onClose={() => onClose(false)}
     >
       <form onSubmit={submit} aria-label={expense ? 'Edit expense' : 'Add expense'}>
-        <fieldset disabled={pending} className="grid gap-4 sm:grid-cols-2">
+        <fieldset disabled={pending || conflict} className="grid gap-4 sm:grid-cols-2">
           <TextField
             autoFocus
             label="Description"
@@ -218,11 +228,14 @@ export function ExpenseForm({
         </fieldset>
         {error && (
           <div className="mt-4">
-            <Alert tone="danger">{error}</Alert>
+            <Alert tone="danger">
+              {error}
+              {conflict && ' Close and reopen to review the latest expense.'}
+            </Alert>
           </div>
         )}
         <div className="mt-5 flex gap-3">
-          <Button type="submit" loading={pending}>
+          <Button type="submit" loading={pending} disabled={conflict}>
             Save expense
           </Button>
           <Button variant="secondary" disabled={pending} onClick={() => onClose(false)}>
@@ -238,7 +251,7 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
   const { recipientId, setRecipientId, resetFilters } = useCareSelection(circle)
   const [category, setCategory] = useState('')
   const [editor, setEditor] = useState<Expense | null | undefined>(undefined)
-  const [deleting, setDeleting] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Expense | null>(null)
   const [notice, setNotice] = useState('')
   const [budgetEditor, setBudgetEditor] = useState<{ budget?: Budget; deleting?: boolean } | null>(null)
   const remove = useDeleteExpense(circle.id)
@@ -278,6 +291,44 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
             if (saved) setNotice('Expense saved. Clear filters if it is not shown.')
           }}
         />
+      )}
+      {deleting && (
+        <FormDialog
+          title="Delete expense?"
+          open={!query.isError}
+          isBusy={() => deletingNow.current}
+          busy={remove.isPending}
+          onClose={() => setDeleting(null)}
+        >
+          <p className="mb-4">Delete “{deleting.description}”? This cannot be undone.</p>
+          {remove.isError && <Alert tone="danger">{errorMessage(remove.error)}</Alert>}
+          <div className="flex gap-3">
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              disabled={remove.error instanceof ApiError && [401, 403, 404, 409].includes(remove.error.status)}
+              onClick={async () => {
+                if (deletingNow.current) return
+                deletingNow.current = true
+                try {
+                  await remove.mutateAsync({ expenseId: deleting.id, version: deleting.version ?? 1 })
+                  setDeleting(null)
+                  if (editor?.id === deleting.id) setEditor(undefined)
+                  setNotice('Expense deleted.')
+                } catch {
+                  /* Error is displayed above. */
+                } finally {
+                  deletingNow.current = false
+                }
+              }}
+            >
+              Delete expense
+            </Button>
+            <Button variant="secondary" disabled={remove.isPending} onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+          </div>
+        </FormDialog>
       )}
       <FeatureToolbar
         onClear={() => {
@@ -400,49 +451,13 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
                         aria-label={`Delete ${expense.description}`}
                         onClick={() => {
                           remove.reset()
-                          setDeleting(expense.id)
+                          setDeleting({ ...expense })
                         }}
                       >
                         Delete
                       </Button>
                     </div>
                   </div>
-                  {deleting === expense.id && (
-                    <FormDialog
-                      title="Delete expense?"
-                      isBusy={() => deletingNow.current}
-                      busy={remove.isPending}
-                      onClose={() => setDeleting(null)}
-                    >
-                      <p className="mb-4">Delete “{expense.description}”? This cannot be undone.</p>
-                      {remove.isError && <Alert tone="danger">{errorMessage(remove.error)}</Alert>}
-                      <div className="flex gap-3">
-                        <Button
-                          variant="danger"
-                          loading={remove.isPending}
-                          onClick={async () => {
-                            if (deletingNow.current) return
-                            deletingNow.current = true
-                            try {
-                              await remove.mutateAsync(expense.id)
-                              setDeleting(null)
-                              if (editor?.id === expense.id) setEditor(undefined)
-                              setNotice('Expense deleted.')
-                            } catch {
-                              /* Error is displayed above. */
-                            } finally {
-                              deletingNow.current = false
-                            }
-                          }}
-                        >
-                          Delete expense
-                        </Button>
-                        <Button variant="secondary" disabled={remove.isPending} onClick={() => setDeleting(null)}>
-                          Cancel
-                        </Button>
-                      </div>
-                    </FormDialog>
-                  )}
                 </li>
               ))}
             </ul>

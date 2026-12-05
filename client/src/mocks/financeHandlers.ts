@@ -51,6 +51,8 @@ export const financeHandlers = [
     const { db, circle, userId } = context,
       { requestId, ...body } = parsed.data
     const signature = JSON.stringify({ userId, circleId: circle.id, ...body })
+    if (db.retiredBudgetIds?.includes(requestId))
+      return error(409, 'edit_conflict', 'This budget was deleted. Reopen the form to create a new budget.')
     const existing = db.budgets?.find((budget) => budget.id === requestId)
     if (existing)
       return db.budgetRequests?.[requestId] === signature
@@ -79,6 +81,8 @@ export const financeHandlers = [
       if (parsed.data.version !== budget.version)
         return error(409, 'edit_conflict', 'This budget changed. Review the refreshed budget before trying again.')
       if (method === 'delete') {
+        db.retiredBudgetIds ??= []
+        db.retiredBudgetIds.push(budget.id)
         db.budgets = db.budgets!.filter((item) => item.id !== budget.id)
         delete db.budgetRequests?.[budget.id]
         writeDb(db)

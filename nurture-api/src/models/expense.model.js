@@ -2,7 +2,7 @@
 module.exports = function expenseModel(db) {
   const columns = `id::text, recipient_id::text AS "recipientId", description, category,
     amount_cents::text AS "amountCents", currency, to_char(incurred_on, 'YYYY-MM-DD') AS "incurredOn",
-    medication_id::text AS "medicationId", refill_size AS "refillSize", recorded_at AS "recordedAt"`;
+    medication_id::text AS "medicationId", refill_size AS "refillSize", recorded_at AS "recordedAt", version`;
   const serialize = (row) =>
     row ? { ...row, amountCents: Number(row.amountCents) } : null;
   const one = async (sql, values) =>
@@ -50,8 +50,9 @@ module.exports = function expenseModel(db) {
       );
       return result.rows.map(serialize);
     },
-    async create(circleId, body) {
+    async create(circleId, body, userId) {
       return require('../utils/transaction')(db, async (tx) => {
+        await lockMembership(tx, circleId, userId);
         await validateLink(tx, circleId, body);
         return serialize(
           (
@@ -75,7 +76,7 @@ module.exports = function expenseModel(db) {
         );
       });
     },
-    async update(circleId, id, body) {
+    async update(circleId, id, body, userId) {
       const names = {
         recipientId: 'recipient_id',
         description: 'description',
@@ -86,11 +87,13 @@ module.exports = function expenseModel(db) {
         medicationId: 'medication_id',
         refillSize: 'refill_size',
       };
-      const entries = Object.entries(body);
+      const { version, ...fields } = body;
+      const entries = Object.entries(fields);
       const assignments = entries.map(
         ([key], index) => `${names[key]} = $${index + 3}`,
       );
       return require('../utils/transaction')(db, async (tx) => {
+        await lockMembership(tx, circleId, userId);
         const current = (
           await tx.query(
             `SELECT ${columns} FROM expenses WHERE circle_id=$1 AND id=$2 FOR UPDATE`,
@@ -98,29 +101,63 @@ module.exports = function expenseModel(db) {
           )
         ).rows[0];
         if (!current) return null;
+        checkVersion(current, version);
         await validateLink(tx, circleId, { ...current, ...body }, current);
         return serialize(
           (
             await tx.query(
-              `UPDATE expenses SET ${assignments.join(', ')} WHERE circle_id = $1 AND id = $2 RETURNING ${columns}`,
+              `UPDATE expenses SET ${assignments.join(', ')}, version=version+1 WHERE circle_id = $1 AND id = $2 RETURNING ${columns}`,
               [circleId, id, ...entries.map(([, value]) => value)],
             )
           ).rows[0],
         );
       });
     },
-    async remove(circleId, id) {
-      return (
-        (
-          await db.query(
-            'DELETE FROM expenses WHERE circle_id = $1 AND id = $2',
+    async remove(circleId, id, version, userId) {
+      return require('../utils/transaction')(db, async (tx) => {
+        await lockMembership(tx, circleId, userId);
+        const current = (
+          await tx.query(
+            `SELECT ${columns} FROM expenses WHERE circle_id=$1 AND id=$2 FOR UPDATE`,
             [circleId, id],
           )
-        ).rowCount > 0
-      );
+        ).rows[0];
+        if (!current) return false;
+        checkVersion(current, version);
+        return (
+          (
+            await tx.query(
+              'DELETE FROM expenses WHERE circle_id=$1 AND id=$2',
+              [circleId, id],
+            )
+          ).rowCount > 0
+        );
+      });
     },
   };
 };
+
+// Keep access valid through commit; revocation must wait for an in-flight write.
+async function lockMembership(tx, circleId, userId) {
+  const result = await tx.query(
+    'SELECT 1 FROM circle_members WHERE circle_id=$1 AND user_id=$2 FOR SHARE',
+    [circleId, userId],
+  );
+  if (!result.rowCount)
+    throw require('../utils/httpErrors').httpError(
+      404,
+      'not_found',
+      'This family is unavailable.',
+    );
+}
+function checkVersion(current, version) {
+  if (current.version !== version)
+    throw require('../utils/httpErrors').httpError(
+      409,
+      'edit_conflict',
+      'This expense changed. Review the refreshed expense before trying again.',
+    );
+}
 
 async function validateLink(tx, circleId, body, existing) {
   const { httpError } = require('../utils/httpErrors');

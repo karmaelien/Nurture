@@ -13,6 +13,7 @@ type DbUser = User & { password: string }
 
 export type Db = {
   budgets?: Budget[]
+  retiredBudgetIds?: string[]
   budgetRequests?: Record<string, string>
   assistanceReports?: AssistanceReport[]
   assistanceRequestKeys?: Record<string, string>
@@ -95,6 +96,7 @@ export function readDb(): Db {
       for (const task of db.care.tasks) task.version ??= 1
       // Older demo sessions lack medication definitions; preserve their existing care data.
       db.care.medications ??= seedCareData().medications
+      for (const expense of db.care.expenses) expense.version ??= 1
       normalizeExpenseLinks(db)
       normalizeAssistance(db)
       for (const medication of db.care.medications) {

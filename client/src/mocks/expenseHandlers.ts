@@ -1,6 +1,6 @@
 import { delayedHttp as http } from './http.ts'
 import { HttpResponse } from 'msw'
-import { createExpenseSchema, updateExpenseSchema } from '../features/expenses/schemas.ts'
+import { createExpenseSchema, updateExpenseSchema, deleteExpenseSchema } from '../features/expenses/schemas.ts'
 import { readDb, writeDb } from './db.ts'
 import { bearerToken, error, unauthorized } from './responses.ts'
 
@@ -8,7 +8,7 @@ const notFound = () => error(404, 'not_found', 'This expense, recipient, or circ
 
 async function mutate(request: Request, circleId: string, expenseId?: string) {
   // Read the body before the database so concurrent requests don't overwrite a stale snapshot.
-  const body = request.method === 'DELETE' ? undefined : await request.json().catch(() => null)
+  const body = await request.json().catch(() => null)
   const db = readDb()
   const token = bearerToken(request)
   const userId = token ? db.sessions[token] : undefined
@@ -23,16 +23,21 @@ async function mutate(request: Request, circleId: string, expenseId?: string) {
       )
     : undefined
   if (expenseId && !expense) return notFound()
+  const parsed = (
+    request.method === 'DELETE' ? deleteExpenseSchema : expenseId ? updateExpenseSchema : createExpenseSchema
+  ).safeParse(body)
+  if (!parsed.success) return error(400, 'validation_error', parsed.error.issues[0].message)
+  if (expense && (!('version' in parsed.data) || parsed.data.version !== expense.version))
+    return error(409, 'edit_conflict', 'This expense changed. Review the refreshed expense before trying again.')
   if (request.method === 'DELETE') {
     db.care.expenses = db.care.expenses.filter((item) => item.id !== expenseId)
     writeDb(db)
     return new HttpResponse(null, { status: 204 })
   }
-  const parsed = (expenseId ? updateExpenseSchema : createExpenseSchema).safeParse(body)
-  if (!parsed.success) return error(400, 'validation_error', parsed.error.issues[0].message)
-  if (parsed.data.recipientId && !circle.recipients.some((recipient) => recipient.id === parsed.data.recipientId))
+  const fields = (expenseId ? updateExpenseSchema : createExpenseSchema).parse(body)
+  if (fields.recipientId && !circle.recipients.some((recipient) => recipient.id === fields.recipientId))
     return notFound()
-  const linked = { ...expense, ...parsed.data }
+  const linked = { ...expense, ...fields }
   if (linked.medicationId) {
     if (linked.category !== 'medication' || !linked.refillSize)
       return error(400, 'validation_error', 'Medication price tracking requires a medication expense and refill size.')
@@ -41,12 +46,14 @@ async function mutate(request: Request, circleId: string, expenseId?: string) {
   } else if (linked.refillSize && !(expense && !expense.medicationId && expense.refillSize === linked.refillSize))
     return error(400, 'validation_error', 'Choose a medication for this refill size.')
   if (expense) {
-    Object.assign(expense, parsed.data)
+    const nextVersion = (expense.version ?? 1) + 1
+    Object.assign(expense, fields, { version: nextVersion })
     writeDb(db)
     return HttpResponse.json({ expense })
   }
   const created = {
-    ...createExpenseSchema.parse(parsed.data),
+    ...createExpenseSchema.parse(fields),
+    version: 1,
     id: `e_${crypto.randomUUID()}`,
     recordedAt: new Date().toISOString(),
   }

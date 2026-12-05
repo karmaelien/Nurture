@@ -43,7 +43,7 @@ separate from medication push-subscription controls.
 ## Dialogs And Calendars
 
 Budget creation/editing/deletion follows the same form, confirmation, pending-write,
-and family-switch rules. `expenses/finances.test.tsx` and the shared filter-parity
+and family-switch rules. Expense edits/deletions reject stale versions, preserve drafts, and capture the version at confirmation time. Deleted budget IDs cannot be recreated by a delayed retry. `expenses/ExpensesPage.test.tsx`, `expenses/mutations.test.tsx`, `expenses/finances.test.tsx` and the shared filter-parity
 tests cover these paths. Home/Expenses share BudgetList; Home, Expenses, Medications,
 and Patient Assistance use the same applicable financial warning components and
 resource links. See [Expenses and budgets](expenses.md).

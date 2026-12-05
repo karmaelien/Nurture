@@ -43,6 +43,8 @@ it('saves budgets once, rejects stale edits/deletes, and keeps expenses after de
   expect(writes.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
   await expect(financesApi.remove('c_demo', requestId, 1)).rejects.toMatchObject({ status: 409 })
   await financesApi.remove('c_demo', requestId, 2)
+  await expect(financesApi.create('c_demo', body)).rejects.toMatchObject({ status: 409 })
+  expect(readDb().budgets ?? []).toHaveLength(0)
   expect(readDb().care.expenses).toEqual(before)
 })
 it('isolates families and medication comparisons by person and refill size', async () => {
@@ -67,10 +69,10 @@ it('recalculates price alerts when expenses are edited/deleted and clears a pric
   await careApi.createExpense('c_demo', priceInput(1000))
   const second = (await careApi.createExpense('c_demo', priceInput(2000))).expense
   expect((await financesApi.summary('c_demo', today)).increases).toHaveLength(1)
-  await careApi.updateExpense('c_demo', second.id, { amountCents: 500 })
+  await careApi.updateExpense('c_demo', second.id, { amountCents: 500, version: 1 })
   expect((await financesApi.summary('c_demo', today)).increases).toHaveLength(0)
-  await careApi.updateExpense('c_demo', second.id, { amountCents: 2000 })
-  await careApi.deleteExpense('c_demo', second.id)
+  await careApi.updateExpense('c_demo', second.id, { amountCents: 2000, version: 2 })
+  await careApi.deleteExpense('c_demo', second.id, 3)
   expect((await financesApi.summary('c_demo', today)).increases).toHaveLength(0)
 })
 it('creates a budget with the shared dialog and shares warnings/resources with Home without changing filters', async () => {

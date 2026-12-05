@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { careApi } from '../../api/care.ts'
 import type { CreateExpenseRequest, UpdateExpenseRequest } from '../../api/types.ts'
 import { useRequiredSession } from '../auth/session.ts'
+import { ApiError } from '../../api/client.ts'
 
 function useExpenseRefresh(circleId: string) {
   const { user } = useRequiredSession()
@@ -28,13 +29,20 @@ export function useUpdateExpense(circleId: string) {
     mutationFn: ({ expenseId, body }: { expenseId: string; body: UpdateExpenseRequest }) =>
       careApi.updateExpense(circleId, expenseId, body),
     onSuccess: refresh,
+    onError: (error) => {
+      if (error instanceof ApiError && [401, 403, 404, 409].includes(error.status)) return refresh()
+    },
   })
 }
 
 export function useDeleteExpense(circleId: string) {
   const refresh = useExpenseRefresh(circleId)
   return useMutation({
-    mutationFn: (expenseId: string) => careApi.deleteExpense(circleId, expenseId),
+    mutationFn: ({ expenseId, version }: { expenseId: string; version: number }) =>
+      careApi.deleteExpense(circleId, expenseId, version),
     onSuccess: refresh,
+    onError: (error) => {
+      if (error instanceof ApiError && [401, 403, 404, 409].includes(error.status)) return refresh()
+    },
   })
 }

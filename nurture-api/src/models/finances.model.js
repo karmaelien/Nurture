@@ -64,6 +64,21 @@ module.exports = (db) => ({
           );
         },
         async create({ requestId, ...body }) {
+          // Serialize creation retries with edit/deletion of this same budget.
+          await tx.query(
+            'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+            [requestId],
+          );
+          if (
+            await one('SELECT 1 FROM retired_budget_ids WHERE id=$1', [
+              requestId,
+            ])
+          )
+            throw httpError(
+              409,
+              'edit_conflict',
+              'This budget was deleted. Reopen the form to create a new budget.',
+            );
           const result = await one(
             `INSERT INTO care_budgets(id,circle_id,title,category,starts_on,ends_on,limit_cents,created_by,request_body)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO NOTHING RETURNING ${columns}`,
@@ -101,6 +116,10 @@ module.exports = (db) => ({
           return prior;
         },
         async change(id, body, remove = false) {
+          await tx.query(
+            'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+            [id],
+          );
           const current = await one(
             `SELECT ${columns} FROM care_budgets WHERE id=$1 AND circle_id=$2 FOR UPDATE`,
             [id, circleId],
@@ -113,6 +132,10 @@ module.exports = (db) => ({
               'This budget changed. Review the refreshed budget before trying again.',
             );
           if (remove) {
+            await tx.query(
+              'INSERT INTO retired_budget_ids(id,circle_id) VALUES($1,$2)',
+              [id, circleId],
+            );
             await tx.query(
               'DELETE FROM care_budgets WHERE id=$1 AND circle_id=$2',
               [id, circleId],

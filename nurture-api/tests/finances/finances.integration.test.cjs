@@ -34,6 +34,7 @@ test(
         '1794355200000_create-expenses.sql',
         '1795478400000_create-medications.sql',
         '1796256000000_financial-monitoring.sql',
+        '1796342400000_finance-write-guards.sql',
       ])
         await db.query(
           fs
@@ -210,9 +211,9 @@ test(
           .budgets[0].spentCents,
         10000,
       );
-      await auth(
-        request(app).delete(base + '/expenses/' + concurrentExpenseId),
-      ).expect(204);
+      await auth(request(app).delete(base + '/expenses/' + concurrentExpenseId))
+        .send({ version: 1 })
+        .expect(204);
       const filtered = await auth(
         request(app).get(
           base + `/finances?asOf=2025-01-20&recipientId=${secondPerson}`,
@@ -224,7 +225,7 @@ test(
         (
           await auth(
             request(app).delete(base + '/expenses/' + latest.body.expense.id),
-          )
+          ).send({ version: 1 })
         ).status,
         204,
       );
@@ -249,6 +250,9 @@ test(
         ).status,
         204,
       );
+      await auth(request(app).post(base + '/budgets'))
+        .send(body)
+        .expect(409);
       assert.equal(
         (await db.query('SELECT count(*)::int AS count FROM expenses')).rows[0]
           .count,

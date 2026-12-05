@@ -162,13 +162,15 @@ type Expense = {
   category: ExpenseCategory;
   amountCents: number; // positive integer; sum integer cents, not floating-point dollars
   currency: "USD"; // initial mock supports USD only
+  version: number; // starts at 1; stale edits/deletions return 409
+  recordedAt: string; // server-generated timestamp
   incurredOn: string; // YYYY-MM-DD calendar date, not a UTC timestamp
 };
 
-type CreateExpenseRequest = Omit<Expense, "id">;
+type CreateExpenseRequest = Omit<Expense, "id" | "version" | "recordedAt">;
 
 // At least one field is required. Omitted fields keep their existing values.
-type UpdateExpenseRequest = Partial<CreateExpenseRequest>
+type UpdateExpenseRequest = Partial<CreateExpenseRequest> & { version: number }
 
 type DocumentCategory = 'medical' | 'insurance' | 'financial' | 'personal' | 'other'
 
@@ -695,7 +697,7 @@ Body: `CreateExpenseRequest`. All fields are required. The server generates the 
 
 #### `PATCH /api/circles/:circleId/expenses/:expenseId`
 
-Body: `UpdateExpenseRequest`. Requires at least one field. Updates only supplied
+Body: `UpdateExpenseRequest`. Requires the displayed `version` and at least one changed field. Stale versions return `409 edit_conflict` without writing. Updates only supplied
 fields and returns the full saved expense. A changed recipient must remain in the
 same circle; the expense ID cannot change.
 
@@ -707,7 +709,7 @@ same circle; the expense ID cannot change.
 
 #### `DELETE /api/circles/:circleId/expenses/:expenseId`
 
-No body. Deletes the expense. A missing or already-deleted expense returns `404`.
+Body: `{ version: number }`, captured when the confirmation opens. Deletes the expense only if its version still matches; otherwise returns `409 edit_conflict`. A missing or already-deleted expense returns `404`.
 
 | Status | Body |
 | --- | --- |

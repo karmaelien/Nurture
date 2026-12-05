@@ -19,4 +19,6 @@ export const createExpenseSchema = z
 
 export const updateExpenseSchema = createExpenseSchema
   .partial()
-  .refine((body) => Object.keys(body).length > 0, 'Provide at least one field to update.')
+  .extend({ version: z.number().int().positive().max(2147483647) })
+  .refine((body) => Object.keys(body).some((key) => key !== 'version'), 'Provide at least one field to update.')
+export const deleteExpenseSchema = z.strictObject({ version: z.number().int().positive().max(2147483647) })

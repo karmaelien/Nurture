@@ -11,7 +11,7 @@ inclusive start/end dates, and one category or All categories. New budgets defau
 to the current month; dates can be changed. A zero limit is valid. Overlapping
 budgets are checked independently. Editing/deleting uses shared dialogs, outline
 edit controls, red outline delete controls, confirmation, pending-write dismissal
-guards, and version checks. Deleting a budget retains expenses.
+guards, and version checks. Deleting a budget retains expenses. A deleted budget ID cannot be reused by a delayed create retry; only its ID and family ID are retained to enforce this.
 
 Totals include **all care profiles in the selected family**, through today, within
 the budget's own dates/category. Person/period/category filters still filter the
@@ -61,18 +61,24 @@ Demo mode uses the existing browser database and shared Web Lock without resetti
 storage. Unchanged creation retries reuse a stable UUID; different payloads cannot
 reuse it. Budget edits/deletions require the displayed version. Competing changes
 return 409 and refresh data; reopen the editor to review the latest budget. Saves
-preserve list filters. Family switches close editors. Expense writes refresh all
+preserve list filters. Family switches close editors. Expense edits and deletions
+also require the version originally displayed. A stale write returns 409 without
+changing data. Delete confirmations capture that original version; background
+refreshes cannot silently approve deletion of a newer record. Close and reopen
+after a conflict. Expense writes refresh all
 financial summaries; existing storage/focus handling refreshes other demo tabs.
 
 `shared/finance.mjs` calculates summaries in both API modes. PostgreSQL checks family
-membership and uses transactional budget writes. Summary reads use one repeatable-read
+membership within each budget and expense write transaction, holding membership
+until the write finishes. Summary reads use one repeatable-read
 snapshot for budgets, expenses, and medications. Values are integer cents; totals
 beyond safe integer precision fail instead of silently rounding.
 
 ## Real Backend Activation
 
 The API is staged; no application database or environment is changed by this work.
-Apply migrations including `1796256000000_financial-monitoring.sql`, then enable
+Apply migrations including `1796256000000_financial-monitoring.sql` and
+`1796342400000_finance-write-guards.sql`, then enable
 `ENABLE_FINANCES_API=true`. This mounts expense CRUD and finance/budget routes.
 Enable medication endpoints for medication selection and use the existing real
 client API/authentication configuration. The old optional `circles.budget` value is
