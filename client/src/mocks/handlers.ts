@@ -2,9 +2,9 @@ import { delayedHttp as http } from './http.ts'
 import { HttpResponse } from 'msw'
 import { assistantHandlers } from './assistantHandlers.ts'
 import { documentHandlers } from './documentHandlers.ts'
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { AuthResponse, CircleSummary, Recipient, RecipientConflictBody, Session } from '../api/types.ts'
-import { loginSchema, registerSchema } from '../features/auth/schemas.ts'
+import { forgotPasswordSchema, loginSchema, registerSchema } from '../features/auth/schemas.ts'
 import {
   createCircleSchema,
   profileUpdateSchema,
@@ -77,6 +77,11 @@ function startSession(db: Db, userId: string): AuthResponse {
   writeDb(db)
   return { token, ...toSession(db, userId) }
 }
+
+const resetPasswordRequestSchema = z.object({
+  token: z.string().min(1),
+  newPassword: z.string().min(8, 'Use at least 8 characters.').max(128),
+})
 
 export const handlers = [
   ...assistanceHandlers,
@@ -252,5 +257,37 @@ export const handlers = [
     if (token) delete db.sessions[token]
     writeDb(db)
     return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post('/api/auth/password/forgot', async ({ request }) => {
+    const body = await parseBody(request, forgotPasswordSchema)
+    if (body.failure) return body.failure
+
+    const db = readDb()
+    const user = db.users.find((u) => u.email === body.data.email)
+    if (user) {
+      // There's no email in demo mode, so the link goes to the console instead.
+      const token = crypto.randomUUID()
+      db.resetTokens = { ...db.resetTokens, [token]: user.id }
+      writeDb(db)
+      console.info(`[demo] Password reset link: ${location.origin}/reset-password?token=${token}`)
+    }
+    return HttpResponse.json({ message: 'If that account exists, we sent a link to your email.' }, { status: 202 })
+  }),
+
+  http.post('/api/auth/password/reset-password', async ({ request }) => {
+    const body = await parseBody(request, resetPasswordRequestSchema)
+    if (body.failure) return body.failure
+
+    const db = readDb()
+    const userId = db.resetTokens?.[body.data.token]
+    const user = db.users.find((u) => u.id === userId)
+    if (!user) return error(400, 'invalid_token', 'Invalid or expired token.')
+
+    user.password = body.data.newPassword
+    delete db.resetTokens![body.data.token]
+    for (const [token, owner] of Object.entries(db.sessions)) if (owner === user.id) delete db.sessions[token]
+    writeDb(db)
+    return HttpResponse.json({ message: 'Password has been reset successfully.' })
   }),
 ]

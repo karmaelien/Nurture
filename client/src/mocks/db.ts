@@ -23,6 +23,8 @@ export type Db = {
   care: ReturnType<typeof seedCareData>
   /** token -> user id. A user can have several tokens, one per device. */
   sessions: Record<string, string>
+  /** Password reset token -> user id. The real API stores only a hash, with a 1 hour expiry. */
+  resetTokens?: Record<string, string>
 }
 
 // Bump the version whenever the shape changes, so stale browser data is replaced rather than misread.
