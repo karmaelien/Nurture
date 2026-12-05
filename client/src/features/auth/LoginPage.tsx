@@ -46,6 +46,11 @@ export function LoginPage() {
           label="Password"
           autoComplete="current-password"
           error={errors.password?.message}
+          hint={
+            <Link to="/forgot-password" className="link">
+              Forgot your password?
+            </Link>
+          }
           {...register('password')}
         />
         <Button type="submit" size="lg" loading={isSubmitting} className="mt-1">

@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
-import { DEMO_ACCOUNT } from '../../mocks/db.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { DEMO_ACCOUNT, readDb } from '../../mocks/db.ts'
 import { renderApp } from '../../test/renderApp.tsx'
 
 describe('auth flow', () => {
@@ -70,5 +70,48 @@ describe('auth flow', () => {
 
     expect(await screen.findByText(/That email already has an account/)).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toHaveFocus()
+  })
+
+  it('resets a forgotten password with the emailed link', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const user = userEvent.setup()
+    const router = renderApp('/login')
+
+    await user.click(await screen.findByRole('link', { name: 'Forgot your password?' }))
+    await screen.findByRole('heading', { name: 'Reset your password' })
+    await user.type(screen.getByLabelText('Email'), DEMO_ACCOUNT.email)
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('a reset link is on its way')
+
+    const [token] = Object.keys(readDb().resetTokens ?? {})
+    await router.navigate(`/reset-password?token=${token}`)
+    await user.type(await screen.findByLabelText('New password'), 'a brand new passphrase')
+    await user.click(screen.getByRole('button', { name: 'Change password' }))
+    expect(await screen.findByText(/Your password has been changed/)).toBeInTheDocument()
+    expect(router.state.location.search).toBe('')
+
+    await user.click(screen.getByRole('link', { name: 'Log in with your new password' }))
+    await screen.findByRole('heading', { name: 'Log in to Nurture' })
+    await user.type(screen.getByLabelText('Email'), DEMO_ACCOUNT.email)
+    await user.type(screen.getByLabelText('Password'), 'a brand new passphrase')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument()
+  })
+
+  it('explains when a reset link is invalid', async () => {
+    const user = userEvent.setup()
+    renderApp('/reset-password?token=not-a-real-token')
+
+    await user.type(await screen.findByLabelText('New password'), 'a brand new passphrase')
+    await user.click(screen.getByRole('button', { name: 'Change password' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This reset link is invalid or has expired.')
+    expect(screen.getByRole('link', { name: 'Send a new link' })).toBeInTheDocument()
+  })
+
+  it('explains when the reset link has no token', async () => {
+    renderApp('/reset-password')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This reset link is invalid or has expired.')
   })
 })

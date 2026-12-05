@@ -30,6 +30,19 @@ export const routes: RouteObject[] = [
               },
             ],
           },
+          // Outside GuestOnly, so a reset link still works in a browser that is logged in.
+          {
+            path: '/forgot-password',
+            lazy: async () => ({
+              Component: (await import('../features/auth/ForgotPasswordPage.tsx')).ForgotPasswordPage,
+            }),
+          },
+          {
+            path: '/reset-password',
+            lazy: async () => ({
+              Component: (await import('../features/auth/ResetPasswordPage.tsx')).ResetPasswordPage,
+            }),
+          },
         ],
       },
       {
