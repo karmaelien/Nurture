@@ -14,7 +14,7 @@ application routes and mock API; browser checks use the running desktop website.
 | Clear filters | The six collection pages and Patient Assistance | Restores Everyone and the current page's extra filters to defaults. Also resets the shared medication schedule date and medication-name selection. | `care/filter-parity.test.tsx`; each toolbar's reset handler |
 | Filter layout | The six collection pages and Patient Assistance | Shared labeled field controls and compact field widths; Clear filters and Add/Upload align with the input bottoms. | Desktop browser measurements: all six toolbars aligned; person controls 192 × 48px with matching font, border, color, and radius |
 | Read loading/error/retry | Collection lists, Home panels, medication schedule, document preview, task/medication calendar requests | QueryFeedback keeps feedback inside the relevant workspace and uses the same Try again action. Existing filters remain usable. | `care/filter-parity.test.tsx`, feature-page and calendar tests; shared QueryFeedback |
-| Warning summaries | Home, Tasks, Appointments, Medications | AttentionNeeded supplies compact count buttons, state/error handling, capped detail popups, and the same semantic colors. Urgent categories precede reminders/today categories. | `home/HomeAttention.test.tsx`, task/medication/appointment tests; shared AttentionNeeded |
+| Warning summaries | Home, Tasks, Appointments, Medications, Expenses, Patient Assistance | AttentionNeeded supplies compact count buttons, state/error handling, capped detail popups, and the same semantic colors. Urgent categories precede reminders/today categories. | `home/HomeAttention.test.tsx`, task/medication/appointment tests; shared AttentionNeeded |
 
 ## Record Actions
 
@@ -42,6 +42,12 @@ separate from medication push-subscription controls.
 
 ## Dialogs And Calendars
 
+Budget creation/editing/deletion follows the same form, confirmation, pending-write,
+and family-switch rules. Expense edits/deletions reject stale versions, preserve drafts, and capture the version at confirmation time. Deleted budget IDs cannot be recreated by a delayed retry. `expenses/ExpensesPage.test.tsx`, `expenses/mutations.test.tsx`, `expenses/finances.test.tsx` and the shared filter-parity
+tests cover these paths. Home/Expenses share BudgetList; Home, Expenses, Medications,
+and Patient Assistance use the same applicable financial warning components and
+resource links. See [Expenses and budgets](expenses.md).
+
 | Function | Surfaces compared | Shared behavior and presentation | Evidence |
 | --- | --- | --- | --- |
 | Form/confirmation dismissal | Care editors and expense/document dialogs | FormDialog supplies Close, Escape, click-away, focus return, dimensions, and pending-write dismissal protection. Idle Cancel retains its contextual editor/confirmation behavior. | Editor, deletion, and document/expense tests; shared FormDialog |
@@ -65,6 +71,10 @@ read feedback, action variants, and destructive-write guards follow the contract
 above. A workspace save notice survives an edited title leaving the active search.
 
 ## Data Scope And Explicit Variations
+
+- Budgets compare all family care profiles against their own dates/category,
+  regardless of expense-list filters. This scope is labeled in both views. Automatic
+  medication price warnings follow the shared person filter.
 
 - The Appointments page's top today/overdue counts cover everyone in the selected
   family, as requested. Its list and calendar follow Care profile. Home's attention

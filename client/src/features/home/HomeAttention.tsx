@@ -1,4 +1,5 @@
 import { useAssistanceAttention } from '../assistance/useAssistanceAttention.tsx'
+import { useFinanceAttention } from '../expenses/useFinanceAttention.tsx'
 import { AttentionNeeded } from '../../components/ui/AttentionNeeded.tsx'
 import { TaskListItem } from '../tasks/TaskListItem.tsx'
 import { MedicationDoseList } from '../medications/MedicationDoseList.tsx'
@@ -45,6 +46,7 @@ export function HomeAttention({
   onAppointmentSaved: (action: 'saved' | 'deleted') => void
 }) {
   const assistance = useAssistanceAttention(circle, recipientId)
+  const finances = useFinanceAttention(circle, recipientId)
   const appointments = useAppointments(
     circle.id,
     recipientId ? { ...appointmentCalendarRange, recipientId } : appointmentCalendarRange,
@@ -239,7 +241,9 @@ export function HomeAttention({
                     </>
                   ),
                 })),
+                finances[0],
                 assistance,
+                finances[1],
               ]
         }
       >

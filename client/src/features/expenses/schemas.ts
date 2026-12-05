@@ -9,6 +9,8 @@ export const createExpenseSchema = z
     category: expenseCategorySchema,
     amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     currency: z.literal('USD'),
+    medicationId: z.string().min(1).nullable().optional(),
+    refillSize: z.string().trim().min(1).max(80).nullable().optional(),
     incurredOn: z.iso
       .date()
       .refine((date) => date <= new Date().toISOString().slice(0, 10), 'Expense date cannot be in the future (UTC).'),
@@ -17,4 +19,6 @@ export const createExpenseSchema = z
 
 export const updateExpenseSchema = createExpenseSchema
   .partial()
-  .refine((body) => Object.keys(body).length > 0, 'Provide at least one field to update.')
+  .extend({ version: z.number().int().positive().max(2147483647) })
+  .refine((body) => Object.keys(body).some((key) => key !== 'version'), 'Provide at least one field to update.')
+export const deleteExpenseSchema = z.strictObject({ version: z.number().int().positive().max(2147483647) })

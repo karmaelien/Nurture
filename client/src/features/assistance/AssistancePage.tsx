@@ -16,6 +16,7 @@ import { circleLink, useCircleSelection } from '../circles/selection.ts'
 import { AssistanceList } from './AssistanceList.tsx'
 import { AssistanceReportForm } from './AssistanceReportForm.tsx'
 import { useAssistanceReports } from './queries.ts'
+import { FinanceAttention } from '../expenses/FinanceAttention.tsx'
 
 function Reports({ circle }: { circle: CircleSummary }) {
   const { recipientId, setRecipientId, resetFilters } = useCareSelection(circle)
@@ -54,6 +55,7 @@ function Reports({ circle }: { circle: CircleSummary }) {
         </SelectField>
       </FeatureToolbar>
       {notice && <Alert tone="success">{notice}</Alert>}
+      <FinanceAttention circle={circle} recipientId={recipientId} />
       {!query.isPending && !query.isError && (
         <p className="mb-4 text-small text-muted" role="status">
           {query.totalCount}{' '}
