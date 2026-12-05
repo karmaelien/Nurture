@@ -1,4 +1,5 @@
 import { useAssistanceAttention } from '../assistance/useAssistanceAttention.tsx'
+import { useFinanceAttention } from '../expenses/useFinanceAttention.tsx'
 import type { CircleSummary } from '../../api/types.ts'
 import { ApiError, errorMessage } from '../../api/client.ts'
 import { useMedicationOccurrences, useOverdueMedicationDoses } from '../care/queries.ts'
@@ -13,6 +14,7 @@ import { AttentionNeeded } from '../../components/ui/AttentionNeeded.tsx'
 
 export function MedicationAttention({ circle, recipientId }: { circle: CircleSummary; recipientId: string }) {
   const assistance = useAssistanceAttention(circle, recipientId)
+  const priceIncreases = useFinanceAttention(circle, recipientId)[1]
   const now = useMinute()
   const overdue = useOverdueMedicationDoses(circle.id, dashboardWindow(now).tomorrowStart, recipientId || undefined)
   const reminders = useMedicationOccurrences(circle.id, {
@@ -23,25 +25,6 @@ export function MedicationAttention({ circle, recipientId }: { circle: CircleSum
   const accessLost = [overdue.error, reminders.error].some(
     (error) => error instanceof ApiError && [401, 403, 404].includes(error.status),
   )
-  // Do not reuse cached health data after an access failure from either request.
-  const doses = accessLost
-    ? []
-    : [
-        ...(overdue.isError ? [] : (overdue.data ?? [])),
-        ...(reminders.isError
-          ? []
-          : (reminders.data?.filter((dose) => isDoseReminderActive(dose, now.getTime())) ?? [])),
-      ]
-  if (
-    !doses.length &&
-    !overdue.historyPending &&
-    !overdue.isError &&
-    !reminders.isError &&
-    !assistance.count &&
-    !assistance.loading &&
-    !assistance.error
-  )
-    return null
   const missed = overdue.isError || accessLost ? [] : (overdue.data ?? [])
   const upcoming =
     reminders.isError || accessLost
@@ -100,6 +83,7 @@ export function MedicationAttention({ circle, recipientId }: { circle: CircleSum
                 content: () => renderDoses(upcoming),
               },
               assistance,
+              priceIncreases,
             ]
       }
     >
@@ -120,7 +104,7 @@ export function MedicationAttention({ circle, recipientId }: { circle: CircleSum
     </AttentionNeeded>
   )
 
-  function renderDoses(items: typeof doses) {
+  function renderDoses(items: typeof missed) {
     return items.length ? (
       <MedicationDoseList
         circleId={circle.id}

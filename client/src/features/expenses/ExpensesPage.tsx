@@ -10,7 +10,10 @@ import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { SelectField, TextField } from '../../components/ui/Field.tsx'
 import { useRequiredSession } from '../auth/session.ts'
-import { useExpenses } from '../care/queries.ts'
+import { useExpenses, useMedications } from '../care/queries.ts'
+import { BudgetEditor, Budgets } from './Budgets.tsx'
+import type { Budget } from '../../api/finances.ts'
+import { FinanceAttention } from './FinanceAttention.tsx'
 import { formatMoney } from '../home/dashboard.ts'
 import { useCreateExpense, useDeleteExpense, useUpdateExpense } from './mutations.ts'
 import { createExpenseSchema } from './schemas.ts'
@@ -66,6 +69,9 @@ export function ExpenseForm({
     expense?.recipientId ?? initialRecipientId ?? circle.recipients[0]?.id ?? '',
   )
   const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? 'other')
+  const medications = useMedications(circle.id)
+  const [medicationId, setMedicationId] = useState(expense?.medicationId ?? '')
+  const [refillSize, setRefillSize] = useState(expense?.refillSize ?? '')
   const [today] = useState(() => dateString(new Date()))
   const [date, setDate] = useState(() => expense?.incurredOn ?? today)
   const [error, setError] = useState('')
@@ -81,6 +87,8 @@ export function ExpenseForm({
       amountCents: Math.round(Number(amount) * 100),
       currency: 'USD',
       incurredOn: date,
+      medicationId: category === 'medication' && medicationId ? medicationId : null,
+      refillSize: category === 'medication' && medicationId ? refillSize.trim() : null,
     })
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || !parsed.success) {
       setError(
@@ -90,6 +98,17 @@ export function ExpenseForm({
       return
     }
     setError('')
+    if (
+      category === 'medication' &&
+      medicationId &&
+      (medications.isError ||
+        medications.isPending ||
+        !medications.data?.some((med) => med.id === medicationId && med.recipientId === recipientId) ||
+        !refillSize.trim())
+    ) {
+      setError('Choose an available medication for this person and enter its refill size.')
+      return
+    }
     saving.current = true
     try {
       if (expense) await update.mutateAsync({ expenseId: expense.id, body: parsed.data })
@@ -126,7 +145,15 @@ export function ExpenseForm({
             required
             placeholder="0.00"
           />
-          <Select label="Care profile" value={recipientId} onChange={setRecipientId}>
+          <Select
+            label="Care profile"
+            value={recipientId}
+            onChange={(value) => {
+              setRecipientId(value)
+              setMedicationId('')
+              setRefillSize('')
+            }}
+          >
             {circle.recipients.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
@@ -140,15 +167,54 @@ export function ExpenseForm({
               </option>
             ))}
           </Select>
-          <TextField
-            label="Expense date"
-            type="date"
-            max={today}
-            hint="Today or earlier (UTC)."
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-          />
+          <div className="col-span-2">
+            <TextField
+              label="Expense date"
+              type="date"
+              max={today}
+              hint="Today or earlier (UTC)."
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+            />
+          </div>
+          {category === 'medication' && (
+            <div className="col-span-2 grid grid-cols-2 gap-4">
+              {medications.isPending || medications.isError ? (
+                <QueryFeedback query={medications} loading="Loading medications…" />
+              ) : (
+                <SelectField
+                  label="Medication"
+                  value={medicationId}
+                  onChange={(event) => setMedicationId(event.target.value)}
+                >
+                  <option value="">Not linked to a medication</option>
+                  {medications.data
+                    ?.filter((med) => med.recipientId === recipientId)
+                    .map((med) => (
+                      <option key={med.id} value={med.id}>
+                        {med.name}
+                        {med.stoppedAt ? ' (stopped)' : ''}
+                      </option>
+                    ))}
+                </SelectField>
+              )}
+              {medicationId && (
+                <TextField
+                  label="Refill size"
+                  placeholder="e.g. 30 tablets"
+                  value={refillSize}
+                  maxLength={80}
+                  onChange={(event) => setRefillSize(event.target.value)}
+                  required
+                />
+              )}
+              <p className="col-span-2 text-small text-muted">
+                Link a medication and use the same refill size on each expense to detect price changes. Unlinked
+                expenses still count toward budgets.
+              </p>
+            </div>
+          )}
         </fieldset>
         {error && (
           <div className="mt-4">
@@ -174,6 +240,7 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
   const [editor, setEditor] = useState<Expense | null | undefined>(undefined)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [budgetEditor, setBudgetEditor] = useState<{ budget?: Budget; deleting?: boolean } | null>(null)
   const remove = useDeleteExpense(circle.id)
   const deletingNow = useRef(false)
   const [now] = useState(() => new Date())
@@ -190,6 +257,15 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
   const period = months === '1' ? 'This month' : `Last ${months} months`
   return (
     <section className={panel}>
+      {budgetEditor && (
+        <BudgetEditor
+          circle={circle}
+          budget={budgetEditor.budget}
+          deleting={budgetEditor.deleting}
+          onClose={() => setBudgetEditor(null)}
+          onSaved={() => setNotice(budgetEditor.deleting ? 'Budget deleted.' : 'Budget saved.')}
+        />
+      )}
       {!circle.recipients.length && <Alert>Add a care recipient before recording expenses.</Alert>}
       {editor !== undefined && (
         <ExpenseForm
@@ -210,15 +286,26 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
           setCategory('')
         }}
         actions={
-          <Button
-            disabled={editor !== undefined || !circle.recipients.length}
-            onClick={() => {
-              setNotice('')
-              setEditor(null)
-            }}
-          >
-            Add expense
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setNotice('')
+                setBudgetEditor({})
+              }}
+            >
+              Add budget
+            </Button>
+            <Button
+              disabled={editor !== undefined || !circle.recipients.length}
+              onClick={() => {
+                setNotice('')
+                setEditor(null)
+              }}
+            >
+              Add expense
+            </Button>
+          </>
         }
       >
         <Select label="Period" value={months} onChange={setMonths}>
@@ -237,6 +324,7 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
         </Select>
       </FeatureToolbar>
       {notice && <Alert tone="success">{notice}</Alert>}
+      <FinanceAttention circle={circle} recipientId={recipientId} />
       {query.isPending || query.isError ? (
         <QueryFeedback query={query} loading="Loading expenses…" />
       ) : (
@@ -266,6 +354,11 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
                 )
               })}
             </div>
+            <Budgets
+              circle={circle}
+              onEdit={(budget) => setBudgetEditor({ budget })}
+              onDelete={(budget) => setBudgetEditor({ budget, deleting: true })}
+            />
           </section>
           <section className={panel} aria-label="Recorded expenses">
             <h2 className="mb-4 font-display text-h3 font-semibold">Recorded expenses</h2>

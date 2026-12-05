@@ -146,6 +146,9 @@ export type TaskInput = Pick<CareTask, 'recipientId' | 'title' | 'dueAt' | 'assi
 export type ExpenseCategory = 'medication' | 'appointment' | 'insurance' | 'utilities' | 'other'
 
 export type Expense = {
+  medicationId?: string | null
+  refillSize?: string | null
+  recordedAt?: string
   id: string
   recipientId: string
   description: string
@@ -196,7 +199,7 @@ export type TaskFilters = {
 }
 export type ExpenseFilters = { fromDate: string; toDate: string; recipientId?: string; category?: ExpenseCategory }
 
-export type CreateExpenseRequest = Omit<Expense, 'id'>
+export type CreateExpenseRequest = Omit<Expense, 'id' | 'recordedAt'>
 export type UpdateExpenseRequest = Partial<CreateExpenseRequest>
 
 export type DocumentCategory = 'medical' | 'insurance' | 'financial' | 'personal' | 'other'

@@ -15,6 +15,7 @@ it.each([
   ['/app/medications', 'Add medication'],
   ['/app/medications/assistance', 'Report cost or coverage'],
   ['/app/expenses', 'Add expense'],
+  ['/app/expenses', 'Add budget'],
   ['/app/documents', 'Upload document'],
 ])('discards open editors on a family switch without losing saved person filters on %s', async (path, actionName) => {
   const db = readDb()

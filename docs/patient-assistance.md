@@ -3,6 +3,10 @@
 Implements UC9 and UC33–36: report medication cost increases or missing insurance
 coverage, save the circumstances, and find external financial-assistance resources.
 
+Automatic price-increase and exceeded-budget warnings are also shown here, using
+the same financial warnings as Home/Expenses. See [Expenses and budgets](expenses.md)
+for comparisons, scope, and activation. Manual reports remain separate saved history.
+
 ## Entry Points
 
 - **Patient Assistance** on a medication in Home or Medications opens the same report

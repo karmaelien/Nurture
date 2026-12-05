@@ -9,6 +9,8 @@ export const createExpenseSchema = z
     category: expenseCategorySchema,
     amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     currency: z.literal('USD'),
+    medicationId: z.string().min(1).nullable().optional(),
+    refillSize: z.string().trim().min(1).max(80).nullable().optional(),
     incurredOn: z.iso
       .date()
       .refine((date) => date <= new Date().toISOString().slice(0, 10), 'Expense date cannot be in the future (UTC).'),

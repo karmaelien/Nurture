@@ -7,7 +7,11 @@ function useExpenseRefresh(circleId: string) {
   const { user } = useRequiredSession()
   const client = useQueryClient()
   // Includes every date, category, and recipient filter used by the dashboard and expense page.
-  return () => client.invalidateQueries({ queryKey: ['care', user.id, circleId, 'expenses'] })
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: ['care', user.id, circleId, 'expenses'] }),
+      client.invalidateQueries({ queryKey: ['care', user.id, circleId, 'finances'] }),
+    ])
 }
 
 export function useCreateExpense(circleId: string) {

@@ -7,6 +7,8 @@ const createSchema = z.object({
   category,
   amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   currency: z.literal('USD'),
+  medicationId: z.string().regex(/^[1-9]\d*$/).refine(id => Number(id) <= 2147483647).nullable().optional(),
+  refillSize: z.string().trim().min(1).max(80).nullable().optional(),
   incurredOn: z.iso.date().refine(date => date <= new Date().toISOString().slice(0, 10), 'Expense date cannot be in the future (UTC).'),
 }).strict();
 const updateSchema = createSchema.partial().refine(body => Object.keys(body).length > 0);

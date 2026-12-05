@@ -7,6 +7,10 @@ const invites = require('../controllers/invites.controller')
 const recipients = require('../controllers/recipient.controller');
 
 router.use(authenticate);
+if (process.env.ENABLE_FINANCES_API === 'true') {
+  router.use('/:circleId/expenses', require('./expenses.routes')());
+  router.use('/:circleId', require('./finances.routes')());
+}
 router.use('/:circleId/documents', require('./documents.routes')());
 if (process.env.ENABLE_ASSISTANCE_API === 'true') {
   router.use('/:circleId', require('./assistance.routes')());

@@ -32,12 +32,24 @@ async function mutate(request: Request, circleId: string, expenseId?: string) {
   if (!parsed.success) return error(400, 'validation_error', parsed.error.issues[0].message)
   if (parsed.data.recipientId && !circle.recipients.some((recipient) => recipient.id === parsed.data.recipientId))
     return notFound()
+  const linked = { ...expense, ...parsed.data }
+  if (linked.medicationId) {
+    if (linked.category !== 'medication' || !linked.refillSize)
+      return error(400, 'validation_error', 'Medication price tracking requires a medication expense and refill size.')
+    if (!db.care.medications.some((med) => med.id === linked.medicationId && med.recipientId === linked.recipientId))
+      return notFound()
+  } else if (linked.refillSize && !(expense && !expense.medicationId && expense.refillSize === linked.refillSize))
+    return error(400, 'validation_error', 'Choose a medication for this refill size.')
   if (expense) {
     Object.assign(expense, parsed.data)
     writeDb(db)
     return HttpResponse.json({ expense })
   }
-  const created = { ...createExpenseSchema.parse(parsed.data), id: `e_${crypto.randomUUID()}` }
+  const created = {
+    ...createExpenseSchema.parse(parsed.data),
+    id: `e_${crypto.randomUUID()}`,
+    recordedAt: new Date().toISOString(),
+  }
   db.care.expenses.push(created)
   writeDb(db)
   return HttpResponse.json({ expense: created }, { status: 201 })
