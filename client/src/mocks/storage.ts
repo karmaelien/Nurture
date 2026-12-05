@@ -1,4 +1,4 @@
-export const DB_KEY = 'nurture.mock-db.v6'
+export const DB_KEY = 'nurture.mock-db.v7'
 
 export class MockStorageError extends Error {}
 

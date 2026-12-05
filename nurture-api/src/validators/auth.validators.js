@@ -31,3 +31,11 @@ exports.loginSchema = z.object({
   email: email,
   password: z.string().min(1),
 });
+
+exports.emailSchema = z.object({
+  email: email,
+});
+
+exports.passwordSchema = z.object({
+  password: z.string().min(8).max(128)
+});

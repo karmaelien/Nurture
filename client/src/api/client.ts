@@ -24,11 +24,13 @@ type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   responseType?: 'json' | 'blob'
+  /** Aborting rejects with the signal's reason, not a network error, so callers can tell a cancel apart. */
+  signal?: AbortSignal
 }
 
 export async function request<T>(
   path: string,
-  { method = 'GET', body, responseType = 'json' }: RequestOptions = {},
+  { method = 'GET', body, responseType = 'json', signal }: RequestOptions = {},
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
@@ -41,8 +43,10 @@ export async function request<T>(
       method,
       headers,
       body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
   } catch {
+    signal?.throwIfAborted()
     throw new ApiError(0, 'network_error', "Can't reach Nurture. Check your connection and try again.")
   }
 
@@ -51,6 +55,8 @@ export async function request<T>(
   if (response.ok && responseType === 'blob') return (await response.blob()) as T
 
   const data: unknown = await response.json().catch(() => null)
+  // An abort while reading the body would otherwise look like an empty response.
+  signal?.throwIfAborted()
   if (!response.ok) {
     const error = (data as ApiErrorBody | null)?.error
     const missingRoute =

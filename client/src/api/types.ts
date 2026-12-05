@@ -270,3 +270,19 @@ export type AssistanceResponse = {
   nextCursor: string | null
   resources: AssistanceResource[]
 }
+
+export type AssistantTurn = { role: 'user' | 'assistant'; text: string }
+export type AskAssistantRequest = {
+  question: string
+  /** Limit the answer to one person in the circle; null for everyone. */
+  recipientId: string | null
+  /** Up to the last 10 turns, oldest first. The server keeps no conversation. */
+  history: AssistantTurn[]
+}
+export type AssistantSourceKind = 'appointment' | 'task' | 'medication' | 'expense' | 'document' | 'recipient'
+export type AssistantSource = { kind: AssistantSourceKind; id: string; label: string }
+export type AssistantAnswer = {
+  /** Plain text that may contain line breaks. Never render it as HTML or markdown. */
+  text: string
+  sources: AssistantSource[]
+}

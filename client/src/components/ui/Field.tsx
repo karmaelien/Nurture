@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { controlClasses } from './controlClasses.ts'
 
 type FieldShellProps = {
   label: string
@@ -30,13 +31,6 @@ function FieldShell({ label, optional, error, hint, children }: FieldShellProps)
     </div>
   )
 }
-
-const controlClasses = (invalid: boolean) =>
-  clsx(
-    'w-full rounded-control border bg-surface px-3.5 text-body text-ink outline-none transition-[border-color,box-shadow]',
-    'placeholder:text-muted/70 focus:border-primary focus:ring-3 focus:ring-primary/25',
-    invalid ? 'border-danger' : 'border-field',
-  )
 
 type TextFieldProps = Omit<ComponentProps<'input'>, 'id'> & {
   label: string

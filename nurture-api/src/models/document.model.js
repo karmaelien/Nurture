@@ -36,7 +36,9 @@ module.exports = function documentModel(db) {
           return row;
         }
         async function recipient(id) {
-          if (!(await tx.query('SELECT id FROM recipients WHERE circle_id=$1 AND id=$2 FOR KEY SHARE', [circleId, id])).rowCount) throw missing();
+          const result = await tx.query('SELECT id, name FROM recipients WHERE circle_id=$1 AND id=$2 FOR KEY SHARE', [circleId, id]);
+          if (!result.rowCount) throw missing();
+          return result.rows[0].name;
         }
         async function checkSharing(sharing) {
           if (!sharing || !sharing.memberIds.length) return;
@@ -96,6 +98,18 @@ module.exports = function documentModel(db) {
             return wire(await find(row.id));
           },
           async remove(row) { await tx.query('DELETE FROM care_documents WHERE id=$1', [row.id]); },
+        
+          async searchChunks(vector, limit = 6, recipientId = null) {
+            return (await tx.query(`
+              SELECT c.content, c.page_number, d.id AS document_id, d.title,
+                    c.embedding <=> $4::vector AS distance
+              FROM document_chunks c
+              JOIN care_documents d ON d.id = c.document_id
+              WHERE d.circle_id = $1 AND d.processing_status = 'ready' AND ${visible}
+                AND ($6::int IS NULL OR d.recipient_id = $6)
+              ORDER BY c.embedding <=> $4::vector
+              LIMIT $5`, [circleId, user.id, owner, pgvector.toSql(vector), limit, recipientId])).rows;
+          }
         });
       });
     },

@@ -1,13 +1,15 @@
+const { z } = require('zod');
 const argon = require('argon2');
 const db = require('../config/db');
 const User = require('../models/user.model');
 const Circle = require('../models/circle.model');
 const Recipient = require('../models/recipient.model');
-const { registerSchema, loginSchema, profileSchema } = require('../validators/auth.validators');
+const { registerSchema, loginSchema, profileSchema, emailSchema, passwordSchema } = require('../validators/auth.validators');
 const { httpError } = require('../utils/httpErrors');
 const { generateToken, hashToken } = require('../utils/tokens');
 const logger = require('../utils/logger')
 const { toCircleSummary: summarize } = require('../utils/serializers');
+const mailer = require('../services/mailer');
 const crypto = require('crypto');
 
 // Checked against when the email doesn't exist, so unknown emails take as long as wrong passwords.
@@ -107,11 +109,6 @@ exports.logout = async (req, res, next) => {
   }
 };
 
-// exports.changePassword = async (req, res, next) => {
-  // Add a model method that loads the hash for one user and another that sets only the password.
-  // Validate the input with zod, using the same 12–128 limits as register:
-// };
-
 // PATCH /api/users/me (mounted in users.routes.js)
 exports.updateProfile = async (req, res, next) => {
   try {
@@ -122,6 +119,62 @@ exports.updateProfile = async (req, res, next) => {
 
     const updated = await User.updateProfile(req.user.id, parsed.data);
     res.json({ user: toUser(updated) });  } catch (err) {
+    next(err);
+  }
+};
+// POST /api/auth/password/forgot
+exports.forgotPassword = async (req, res, next) => {
+  try {
+    const parsed  = emailSchema.safeParse(req.body);
+    if (!parsed.success) throw httpError(400, 'validation_error', 'Email is required.');
+
+    const user = await User.findByEmail(parsed.data.email);
+    if (user){
+      const token = generateToken();
+      await User.setResetToken(user.id, hashToken(token));
+    
+
+      const resetLink = `${process.env.APP_URL}/reset-password?token=${token}`;
+      mailer.sendMail({
+        to: user.email,
+        subject: 'Nurture: Password Reset Request',
+        text: `You requested a password reset. Click the link to reset your password: ${resetLink}`,
+        html: `<p>You requested a password reset. This link expires in 1 hour. If you didn't request this, you can ignore this email.</p><a href="${resetLink}">${resetLink}</a>`,
+      }).catch((err) => {
+        logger.logError(err);
+      });
+    }
+    res.status(202).json({ message: 'If that account exists, we sent a link to your email.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/auth/password/reset-password
+exports.resetPassword = async (req, res, next) => {
+  try {
+    const { token, newPassword } = req.body;
+    if (!token || !newPassword) throw httpError(400, 'validation_error', 'Token and new password are required.');
+    
+    const tokenParsed = z.object({ token: z.string().min(20).max(200), password: z.string().min(8).max(128) }).safeParse({ token, password: newPassword });
+    if (!tokenParsed.success) throw httpError(400, 'validation_error', 'Invalid token or password format.');
+
+    const tokenHash = hashToken(token);
+    
+    const parsed = passwordSchema.safeParse({ password: newPassword });
+    if (!parsed.success) {
+      throw httpError(400, 'validation_error', 'Enter a password of 8 to 128 characters.');
+    }
+
+    const newPasswordHash = await argon.hash(newPassword);
+    await db.transaction(async (tx) => {
+      const row = await User.resetPassword(tokenHash, newPasswordHash);
+      if (!row) throw httpError(400, 'invalid_token', 'Invalid or expired token.');
+      await User.revokeAllSessions(row.id, tx);
+    });
+
+    res.json({ message: 'Password has been reset successfully.' });
+  } catch (err) {
     next(err);
   }
 };

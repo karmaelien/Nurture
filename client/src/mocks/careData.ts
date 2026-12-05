@@ -9,6 +9,9 @@ export function seedCareData(now = new Date()) {
     date.setHours(hour, 0, 0, 0)
     return date.toISOString()
   }
+  // The sample schedules use the same zone, so the seeded doses at(0, 8) and so on land on
+  // scheduled times. A fixed zone would put them hours off for anyone else, showing extra doses.
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const incurredOn = (daysAgo: number) => {
     const date = new Date(now)
     date.setDate(Math.max(1, date.getDate() - daysAgo))
@@ -52,9 +55,9 @@ export function seedCareData(now = new Date()) {
       dosage: '1 tablet',
       schedule: {
         times: ['08:00', '20:00'],
-        timeZone: 'America/New_York',
+        timeZone,
         daysOfWeek: everyDay,
-        startsOn: dateInZone(now, 'America/New_York'),
+        startsOn: dateInZone(now, timeZone),
         end: { kind: 'never' },
       },
       assignedCaregiverId: 'u_demo',
@@ -67,9 +70,9 @@ export function seedCareData(now = new Date()) {
       dosage: '1 tablet',
       schedule: {
         times: ['12:00'],
-        timeZone: 'America/New_York',
+        timeZone,
         daysOfWeek: everyDay,
-        startsOn: dateInZone(now, 'America/New_York'),
+        startsOn: dateInZone(now, timeZone),
         end: { kind: 'never' },
       },
       assignedCaregiverId: 'u_daniel',
