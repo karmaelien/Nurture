@@ -20,7 +20,7 @@ export function Alert({ tone = 'info', children }: { tone?: Tone; children: Reac
       className={clsx('flex gap-3 rounded-control border px-3.5 py-3 text-small text-ink', box)}
     >
       <Icon className={clsx('mt-0.5 size-[18px] flex-none', icon)} aria-hidden />
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   )
 }

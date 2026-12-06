@@ -146,6 +146,19 @@ export const routes: RouteObject[] = [
                 ],
               },
               {
+                // Later circles; setup only ever creates a user's first.
+                path: 'circles/new',
+                lazy: async () => ({
+                  Component: (await import('../features/circles/NewCirclePage.tsx')).NewCirclePage,
+                }),
+              },
+              {
+                path: 'circles/:circleId/add-people',
+                lazy: async () => ({
+                  Component: (await import('../features/circles/NewCirclePage.tsx')).NewCirclePeoplePage,
+                }),
+              },
+              {
                 path: 'circles/:circleId/people/new',
                 lazy: async () => ({
                   Component: (await import('../features/profiles/AddRecipientPage.tsx')).AddRecipientPage,

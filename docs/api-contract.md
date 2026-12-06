@@ -240,7 +240,7 @@ type AssistantAnswer = {
 }
 ```
 
-A new user has `circles: []`. The client sends them through setup: their own profile (`PATCH /api/users/me`), then their first circle and recipient (`POST /api/circles`).
+A new user has `circles: []`. The client sends them through setup: their own profile (`PATCH /api/users/me`), then their first circle and recipient (`POST /api/circles`). Setup creates exactly one circle. Later circles are started in the app, from "New care circle" in the header's circle switcher, with the same `POST /api/circles`.
 
 `RecipientInput` is the body for creating a recipient. Optional text fields are trimmed, and an empty string is stored as `null`.
 

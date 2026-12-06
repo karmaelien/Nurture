@@ -1,8 +1,9 @@
 import { clsx } from 'clsx'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Plus } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import type { CircleSummary } from '../../api/types.ts'
 import { usePopover } from '../../components/ui/usePopover.ts'
+import { newCirclePaths } from './paths.ts'
 import { switchCircleHref } from './selection.ts'
 
 /** The header control that shows which circle every page is about, and switches it. */
@@ -58,6 +59,17 @@ export function CircleSwitcher({ circles, circle }: { circles: CircleSummary[]; 
               )
             })}
           </ul>
+          <div className="mt-2 border-t border-line pt-2">
+            <Link
+              to={newCirclePaths.start(circle?.id)}
+              state={{ from: `${location.pathname}${location.search}` }}
+              onClick={close}
+              className="flex items-center gap-3 rounded-control px-3 py-2.5 font-semibold text-primary hover:bg-wash"
+            >
+              <Plus className="size-5 flex-none" aria-hidden />
+              New care circle
+            </Link>
+          </div>
         </div>
       )}
     </div>

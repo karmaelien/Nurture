@@ -8,6 +8,7 @@ import {
 import { AssistantLayout } from '../features/assistant/AssistantPanel.tsx'
 import { AssistantProvider } from '../features/assistant/AssistantProvider.tsx'
 import { useRequiredSession } from '../features/auth/session.ts'
+import { CircleCreatedNotice } from '../features/circles/CircleCreatedNotice.tsx'
 import { AppHeader } from './AppHeader.tsx'
 
 export function AppLayout() {
@@ -21,6 +22,7 @@ export function AppLayout() {
     <AssistantProvider>
       <AssistantLayout>
         <AppHeader />
+        <CircleCreatedNotice />
         <AppointmentCompletionContext.Provider value={completion}>
           <Outlet />
         </AppointmentCompletionContext.Provider>
