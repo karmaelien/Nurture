@@ -104,3 +104,25 @@ it('stores images without search processing and rejects processing attempts', as
   expect((await documentsApi.file('c_demo', document.id)).size).toBe(file.size)
   await expect(documentsApi.process('c_demo', document.id)).rejects.toMatchObject({ status: 415 })
 })
+
+it('preserves document access and rejects invalid or stale care-profile moves', async () => {
+  const original = (await documentsApi.list('c_demo')).documents.find((doc) => doc.id === 'doc_demo_0')!
+  const { document: moved } = await documentsApi.update('c_demo', original.id, {
+    recipientId: 'r_frank',
+    version: original.version,
+  })
+  expect(moved).toMatchObject({ ...original, recipientId: 'r_frank', version: original.version + 1 })
+  await expect(
+    documentsApi.update('c_demo', original.id, { recipientId: 'foreign-profile', version: moved.version }),
+  ).rejects.toMatchObject({ status: 404 })
+  await expect(
+    documentsApi.update('c_demo', original.id, { recipientId: 'r_rose', version: original.version }),
+  ).rejects.toMatchObject({ status: 409 })
+  await loginDaniel()
+  expect((await documentsApi.list('c_demo')).documents.find((doc) => doc.id === original.id)?.recipientId).toBe(
+    'r_frank',
+  )
+  await expect(
+    documentsApi.update('c_demo', original.id, { recipientId: 'r_rose', version: moved.version }),
+  ).rejects.toMatchObject({ status: 403 })
+})

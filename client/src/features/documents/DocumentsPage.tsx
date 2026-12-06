@@ -108,7 +108,7 @@ function DocumentDetails({
   const { user } = useRequiredSession()
   const cache = useQueryClient()
   const [processing, setProcessing] = useState(false)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<CareDocument | null>(null)
   const [editingBusy, setEditingBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [pending, setPending] = useState(false)
@@ -186,22 +186,33 @@ function DocumentDetails({
             title="Edit document"
             isBusy={() => writing.current}
             busy={editingBusy}
-            onClose={() => setEditing(false)}
+            onClose={() => setEditing(null)}
           >
             <DocumentForm
               onPendingChange={(busy) => {
                 writing.current = busy
                 setEditingBusy(busy)
               }}
-              document={document}
+              document={editing}
               circle={circle}
               userId={user.id}
-              cancel={() => setEditing(false)}
-              save={async ({ title, category, sharing }, _file, version) => {
+              cancel={() => setEditing(null)}
+              save={async ({ recipientId, title, category, sharing }, _file, version) => {
                 if (version === undefined) throw new Error('Reload the document before editing.')
-                await documentsApi.update(circle.id, document.id, { title, category, sharing, version })
+                // A profile-only edit must not restore grants removed while this draft was open.
+                const sharingChanged =
+                  sharing.mode !== editing.sharing.mode ||
+                  JSON.stringify([...sharing.memberIds].sort()) !==
+                    JSON.stringify([...editing.sharing.memberIds].sort())
+                await documentsApi.update(circle.id, document.id, {
+                  title,
+                  category,
+                  version,
+                  ...(sharingChanged ? { sharing } : {}),
+                  ...(recipientId !== editing.recipientId ? { recipientId } : {}),
+                })
                 await refresh()
-                setEditing(false)
+                setEditing(null)
                 onSaved()
               }}
             />
@@ -235,7 +246,7 @@ function DocumentDetails({
                 <Button
                   variant="outline"
                   onClick={() => {
-                    setEditing(true)
+                    setEditing(document)
                     setConfirm(false)
                   }}
                 >

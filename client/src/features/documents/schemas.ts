@@ -25,7 +25,6 @@ export const createDocumentSchema = z
   })
   .strict()
 export const updateDocumentSchema = createDocumentSchema
-  .omit({ recipientId: true })
   .partial()
   .extend({ version: z.number().int().positive().max(2147483647) })
   .refine((v) => Object.keys(v).some((key) => key !== 'version'))
