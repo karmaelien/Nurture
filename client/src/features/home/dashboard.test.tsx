@@ -6,7 +6,7 @@ import { authApi } from '../../api/auth.ts'
 import { careApi } from '../../api/care.ts'
 import { setToken } from '../../api/token.ts'
 import { DEMO_ACCOUNT, readDb, writeDb } from '../../mocks/db.ts'
-import { renderApp } from '../../test/renderApp.tsx'
+import { renderApp, switchCircle } from '../../test/renderApp.tsx'
 import { server } from '../../test/setup.ts'
 import { dashboardWindow } from './dashboard.ts'
 
@@ -258,6 +258,7 @@ describe('dashboard', () => {
       'href',
       `/app/expenses?circleId=${circleId}`,
     )
+    await user.click(screen.getByRole('button', { name: 'Maya, account' }))
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
     await user.click(within(navigation).getByRole('link', { name: 'Overview' }))
     await screen.findByRole('heading', { name: 'Overview' })
@@ -298,10 +299,11 @@ describe('dashboard', () => {
     const db = readDb()
     db.circles.push({ ...db.circles[0], id: 'c_empty', name: 'Second circle', recipients: [] })
     writeDb(db)
+    const user = userEvent.setup()
     renderApp('/app')
     await screen.findByText('$270.50')
     fireEvent.change(screen.getByLabelText('Care profile'), { target: { value: 'r_rose' } })
-    fireEvent.change(screen.getByLabelText('Care circle'), { target: { value: 'c_empty' } })
+    await switchCircle(user, 'Second circle')
     await waitFor(() => expect(screen.getAllByText('Nothing to show for this period.')).toHaveLength(2))
     expect(await screen.findByText('No doses scheduled on this date for this family.')).toBeInTheDocument()
     expect(await screen.findByText('No medications for this family.')).toBeInTheDocument()

@@ -248,7 +248,8 @@ describe('My profile', () => {
     await logIn()
     const user = userEvent.setup()
     const router = renderApp('/app')
-    await user.click(await screen.findByRole('link', { name: 'Maya, my profile' }))
+    await user.click(await screen.findByRole('button', { name: 'Maya, account' }))
+    await user.click(screen.getByRole('link', { name: 'My profile' }))
 
     expect(await screen.findByRole('heading', { name: 'My profile' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/app/profile')

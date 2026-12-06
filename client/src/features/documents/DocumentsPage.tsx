@@ -18,7 +18,6 @@ import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { TextField } from '../../components/ui/Field.tsx'
 import { useRequiredSession } from '../auth/session.ts'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { useCircleSelection } from '../circles/selection.ts'
 import { mocksEnabled } from '../../mocks/enabled.ts'
 import { DocumentForm, DocumentSelect } from './DocumentForm.tsx'
@@ -464,15 +463,11 @@ function CircleDocuments({ circle }: { circle: CircleSummary }) {
 }
 export function DocumentsPage() {
   const { circles } = useRequiredSession()
-  const { circle, selectCircle } = useCircleSelection(circles)
+  const { circle } = useCircleSelection(circles)
   return (
     <div className="min-h-dvh">
       <main className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
-        <PageHeader
-          title="Care documents"
-          description="The important details, all in one place."
-          aside={<CircleSelection circles={circles} circle={circle} onChange={selectCircle} />}
-        />
+        <PageHeader title="Care documents" description="The important details, all in one place." />
         {circle ? (
           <CircleDocuments key={circle.id} circle={circle} />
         ) : (

@@ -1,12 +1,11 @@
 import { QueryFeedback } from '../../components/ui/QueryFeedback.tsx'
 import { useCareSelection } from '../care/selection.ts'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { circlesApi } from '../../api/circles.ts'
 import type { Appointment, CircleSummary } from '../../api/types.ts'
 import { useRequiredSession } from '../auth/session.ts'
 import { useAppointments } from '../care/queries.ts'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { useCircleSelection } from '../circles/selection.ts'
 import { AppointmentEditor } from './AppointmentEditor.tsx'
 import { AppointmentsPage } from './AppointmentsPage.tsx'
@@ -14,17 +13,16 @@ import { appointmentCalendarRange, toAppointmentSummary } from './appointment-re
 
 export function AppointmentsRoute() {
   const { circles } = useRequiredSession()
-  const { circle, selectCircle } = useCircleSelection(circles)
-  const headerAside = <CircleSelection circles={circles} circle={circle} onChange={selectCircle} />
+  const { circle } = useCircleSelection(circles)
   return circle ? (
-    <CircleAppointments key={circle.id} circle={circle} headerAside={headerAside} />
+    <CircleAppointments key={circle.id} circle={circle} />
   ) : (
-    <AppointmentsPage headerAside={headerAside} careProfiles={[]} appointments={[]} />
+    <AppointmentsPage careProfiles={[]} appointments={[]} />
   )
 }
 
 /** Family changes discard editors and notices, as on the other collection pages. */
-function CircleAppointments({ circle, headerAside }: { circle: CircleSummary; headerAside: ReactNode }) {
+function CircleAppointments({ circle }: { circle: CircleSummary }) {
   const { user } = useRequiredSession()
   const [editor, setEditor] = useState<{
     appointment?: Appointment
@@ -61,7 +59,6 @@ function CircleAppointments({ circle, headerAside }: { circle: CircleSummary; he
   return (
     <>
       <AppointmentsPage
-        headerAside={headerAside}
         recipientId={recipientId}
         onRecipientChange={setRecipientId}
         onClear={resetFilters}

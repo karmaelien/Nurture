@@ -35,7 +35,6 @@ export function AppointmentsPage({
   onAdd,
   onEdit,
   onDelete,
-  headerAside,
   recipientId,
   onRecipientChange,
   onClear,
@@ -45,7 +44,6 @@ export function AppointmentsPage({
 }: {
   careProfiles: CareProfile[]
   appointments: AppointmentSummary[]
-  headerAside?: ReactNode
   recipientId?: string
   onRecipientChange?: (id: string) => void
   onClear?: () => void
@@ -122,7 +120,6 @@ export function AppointmentsPage({
       <PageHeader
         title="Appointments"
         description="An overview of upcoming appointments for the people in your care."
-        aside={headerAside}
       />
       <section className="min-w-0 rounded-panel border border-line bg-surface p-5 sm:p-6">
         <FeatureToolbar

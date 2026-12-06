@@ -8,7 +8,7 @@ import { careApi } from '../../api/care.ts'
 import { setToken } from '../../api/token.ts'
 import type { MedicationInput } from '../../api/types.ts'
 import { DEMO_ACCOUNT, readDb, writeDb } from '../../mocks/db.ts'
-import { renderApp } from '../../test/renderApp.tsx'
+import { renderApp, switchCircle } from '../../test/renderApp.tsx'
 import { server } from '../../test/setup.ts'
 import { dashboardWindow } from '../home/dashboard.ts'
 
@@ -172,13 +172,13 @@ it('keeps profile and date selections separate for each family', async () => {
     renderApp('/app/medications')
     await user.selectOptions(await screen.findByLabelText('Care profile'), 'r_frank')
     fireEvent.change(screen.getByLabelText('Dose date'), { target: { value: '2026-12-01' } })
-    await user.selectOptions(screen.getByLabelText('Care circle'), 'c_second')
+    await switchCircle(user, 'Second family')
     await waitFor(() => expect(screen.getByLabelText('Care profile')).toHaveValue(''))
     expect(screen.getByLabelText('Dose date')).toHaveValue('2026-12-03')
     await closeDoseAttention()
     await user.selectOptions(screen.getByLabelText('Care profile'), 'r_second')
     fireEvent.change(screen.getByLabelText('Dose date'), { target: { value: '2026-12-02' } })
-    await user.selectOptions(screen.getByLabelText('Care circle'), 'c_demo')
+    await switchCircle(user, 'Alvarez family')
     await waitFor(() => expect(screen.getByLabelText('Care profile')).toHaveValue('r_frank'))
     expect(screen.getByLabelText('Dose date')).toHaveValue('2026-12-01')
   } finally {

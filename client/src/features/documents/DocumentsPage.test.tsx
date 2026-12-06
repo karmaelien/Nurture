@@ -44,7 +44,7 @@ it('shows layout C, filters documents, edits sharing and deletes a document', as
   await screen.findByRole('button', { name: /November visit summary/ })
   expect(screen.getByRole('link', { name: 'Documents' })).toHaveAttribute('aria-current', 'page')
   expect(screen.getByRole('link', { name: 'Expenses' })).toHaveAttribute('href', '/app/expenses?circleId=c_demo')
-  expect(screen.getByLabelText('Care circle')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Care circle: Alvarez family' })).toBeInTheDocument()
   await user.selectOptions(screen.getByLabelText('Filter by category'), 'financial')
   expect(screen.queryByRole('button', { name: /November visit summary/ })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Edit details & sharing' }))

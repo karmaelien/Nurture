@@ -11,7 +11,6 @@ import { PageHeader } from '../../components/ui/PageHeader.tsx'
 import { useRequiredSession } from '../auth/session.ts'
 import { CareProfileSelection } from '../care/CareProfileSelection.tsx'
 import { useCareSelection } from '../care/selection.ts'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { circleLink, useCircleSelection } from '../circles/selection.ts'
 import { AssistanceList } from './AssistanceList.tsx'
 import { AssistanceReportForm } from './AssistanceReportForm.tsx'
@@ -83,7 +82,7 @@ function Reports({ circle }: { circle: CircleSummary }) {
 }
 export function AssistancePage() {
   const { circles } = useRequiredSession()
-  const { circle, selectCircle } = useCircleSelection(circles)
+  const { circle } = useCircleSelection(circles)
   return (
     <main className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
       <Link
@@ -96,7 +95,6 @@ export function AssistancePage() {
       <PageHeader
         title="Patient Assistance"
         description="Help finding resources for medication costs and missing insurance coverage."
-        aside={<CircleSelection circles={circles} circle={circle} onChange={selectCircle} />}
       />
       {circle ? (
         <Reports key={circle.id} circle={circle} />

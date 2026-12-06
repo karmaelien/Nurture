@@ -28,7 +28,8 @@ test('browses the family, edits a person, and updates your own profile', async (
   await expect(page.getByRole('link', { name: 'Call Daniel' })).toHaveAttribute('href', 'tel:5550104455')
 
   // Your own profile, from the header.
-  await page.getByRole('link', { name: 'Maya, my profile' }).click()
+  await page.getByRole('button', { name: 'Maya, account' }).click()
+  await page.getByRole('link', { name: 'My profile' }).click()
   await page.getByLabel('Phone (optional)').fill('(555) 222-3333')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByText('Saved.')).toBeVisible()
