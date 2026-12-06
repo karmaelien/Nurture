@@ -213,7 +213,7 @@ type CreateDocumentRequest = {
 }
 
 // At least one field; a supplied sharing object replaces the entire sharing rule.
-type UpdateDocumentRequest = { version: number } & Partial<Pick<CreateDocumentRequest, 'title' | 'category' | 'sharing'>>
+type UpdateDocumentRequest = { version: number } & Partial<CreateDocumentRequest>
 
 // One earlier message in the conversation. The server keeps no conversation; the client sends it.
 type AssistantTurn = {
@@ -858,11 +858,15 @@ a temporary browser object URL for viewing/downloading and revokes it afterward.
 #### `PATCH /api/circles/:circleId/documents/:documentId`
 
 Uploader or circle owner only. Body: `UpdateDocumentRequest`. Changes supplied metadata
-only; recipient and file bytes cannot be replaced. Include the `version` captured when
+only; original file bytes cannot be replaced. Include the `version` captured when
 editing began and at least one changed field. The server checks the version while
 locking the document in the transaction. A stale version returns `409 document_conflict`
 without changing metadata or sharing. Successful metadata edits increment the version.
-Title/category/sharing edits do not regenerate embeddings. Processing does not change
+Title/category/sharing/care-profile edits do not regenerate embeddings.
+An optional `recipientId` reassigns the document only within its existing circle;
+validate and lock that recipient in the same transaction. Preserve file bytes,
+sharing grants, processing state, and chunks. Profile-filtered document lists and
+chunk retrieval use the updated assignment immediately. Processing does not change
 the metadata version.
 Cancel editing, refresh, and reopen the form after a conflict; do not silently retry with
 a newer version. Failed validation leaves the record

@@ -115,14 +115,17 @@ export function DocumentForm({
           required
           maxLength={200}
         />
-        {!document && (
-          <DocumentSelect label="Care profile" value={recipientId} onChange={setRecipientId}>
-            {circle.recipients.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </DocumentSelect>
+        <DocumentSelect label="Care profile" value={recipientId} onChange={setRecipientId}>
+          {circle.recipients.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}
+            </option>
+          ))}
+        </DocumentSelect>
+        {document && recipientId !== document.recipientId && (
+          <p className="text-small text-muted">
+            Changing the care profile does not change the file contents or sharing permissions.
+          </p>
         )}
         <DocumentSelect
           label="Document category"

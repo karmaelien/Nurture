@@ -351,3 +351,96 @@ test('ingestion migration upgrades existing PDFs without losing bytes or grants'
   await auth(request(app).post(`${route()}/${pdfId}/process`)).expect(200);
   assert.ok((await db.query('SELECT id FROM document_chunks WHERE document_id=$1', [pdfId])).rowCount > 0);
 });
+
+
+test('reassigns care profiles atomically without re-embedding and updates scoped chunk retrieval', async () => {
+  const target = await insert("INSERT INTO recipients(circle_id,name) VALUES ($1,'Reassigned profile')", [circle]);
+  const doc = await create();
+  const chunksBefore = (await db.query('SELECT id,content FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index',[doc.id])).rows;
+  const calls = embeddingCalls;
+  const model = require('../../src/models/document.model')(db);
+  const vector = Array.from({length:DIMENSIONS},(_,i)=>i===0?1:0);
+  const search = id => model.withCircle(circle,{id:uploader},scope=>scope.searchChunks(vector,6,id));
+  assert.ok((await search(recipient)).some(row=>String(row.document_id)===doc.id));
+  const saved = (await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:target,version:doc.version}).expect(200)).body.document;
+  assert.equal(saved.recipientId,target);
+  assert.equal(saved.version,doc.version+1);
+  assert.equal(saved.processingStatus,'ready');
+  assert.deepEqual(saved.sharing,doc.sharing);
+  assert.equal(saved.fileName,doc.fileName);
+  assert.equal(embeddingCalls,calls);
+  assert.deepEqual((await db.query('SELECT id,content FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index',[doc.id])).rows,chunksBefore);
+  assert.equal((await search(recipient)).length,0);
+  assert.ok((await search(target)).some(row=>String(row.document_id)===doc.id));
+  await auth(request(app).get(route()+'/'+doc.id+'/file'),reader).expect(200);
+  await auth(request(app).patch(route()+'/'+doc.id),reader).send({recipientId:recipient,version:saved.version}).expect(403);
+  await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:foreignRecipient,version:saved.version}).expect(404);
+  await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:recipient,version:doc.version}).expect(409);
+  assert.equal((await auth(request(app).get(route()+'/'+doc.id))).body.document.recipientId,target);
+  await auth(request(app).patch(route()+'/'+doc.id),owner).send({recipientId:recipient,version:saved.version}).expect(200);
+});
+
+
+test('two care-profile drafts cannot overwrite one another', async () => {
+  const targets = await Promise.all(['First target', 'Second target'].map(name => insert('INSERT INTO recipients(circle_id,name) VALUES ($1,$2)', [circle,name])));
+  const doc = await create();
+  const responses = await Promise.all(targets.map(recipientId => auth(request(app).patch(route()+'/'+doc.id)).send({recipientId,version:doc.version})));
+  assert.deepEqual(responses.map(result=>result.status).sort(),[200,409]);
+  const winner = responses.find(result=>result.status===200).body.document;
+  const saved = (await auth(request(app).get(route()+'/'+doc.id))).body.document;
+  assert.equal(saved.recipientId,winner.recipientId);
+  assert.equal(saved.version,doc.version+1);
+  assert.deepEqual(saved.sharing,doc.sharing);
+});
+
+test('a failed sharing save rolls back the care-profile change and version together', async () => {
+  const target = await insert("INSERT INTO recipients(circle_id,name) VALUES ($1,'Rollback target')",[circle]);
+  const doc = await create();
+  const chunksBefore = (await db.query('SELECT id,content FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index',[doc.id])).rows;
+  failGrant = true;
+  try {
+    await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:target,version:doc.version,sharing:doc.sharing}).expect(500);
+  } finally { failGrant = false; }
+  const saved = (await auth(request(app).get(route()+'/'+doc.id))).body.document;
+  assert.deepEqual(saved,doc);
+  assert.deepEqual((await db.query('SELECT id,content FROM document_chunks WHERE document_id=$1 ORDER BY chunk_index',[doc.id])).rows,chunksBefore);
+  assert.deepEqual((await auth(request(app).get(route()+'/'+doc.id+'/file'))).body,pdf);
+});
+
+test('finishing in-flight PDF processing preserves a concurrent profile reassignment', async () => {
+  const target = await insert("INSERT INTO recipients(circle_id,name) VALUES ($1,'Processing target')",[circle]);
+  const doc = await create();
+  let started, release;
+  const entered = new Promise(resolve=>{started=resolve;});
+  const blocked = new Promise(resolve=>{release=resolve;});
+  embeddingHook = async()=>{started();await blocked;};
+  const processing = auth(request(app).post(route()+'/'+doc.id+'/process')).then(response=>response);
+  try {
+    await entered;
+    const moved = (await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:target,version:doc.version}).expect(200)).body.document;
+    assert.equal(moved.recipientId,target);
+    assert.equal(moved.processingStatus,'processing');
+  } finally { embeddingHook=null; release(); }
+  const result = await processing;
+  assert.equal(result.status,200);
+  assert.equal(result.body.document.recipientId,target);
+  assert.equal(result.body.document.version,doc.version+1);
+  assert.equal(result.body.document.processingStatus,'ready');
+  const vector = Array.from({length:DIMENSIONS},(_,i)=>i===0?1:0);
+  const model = require('../../src/models/document.model')(db);
+  assert.equal((await model.withCircle(circle,{id:uploader},scope=>scope.searchChunks(vector,6,recipient))).length,0);
+  assert.ok((await model.withCircle(circle,{id:uploader},scope=>scope.searchChunks(vector,6,target))).some(row=>String(row.document_id)===doc.id));
+});
+
+
+test('a profile-only edit does not restore document grants after a member rejoins', async () => {
+  const target = await insert("INSERT INTO recipients(circle_id,name) VALUES ($1,'Rejoin target')",[circle]);
+  const doc = await create();
+  await db.query('DELETE FROM circle_members WHERE circle_id=$1 AND user_id=$2',[circle,reader]);
+  await db.query("INSERT INTO circle_members(circle_id,user_id,display_name,role) VALUES ($1,$2,'Rejoined reader','member')",[circle,reader]);
+  await auth(request(app).get(route()+'/'+doc.id),reader).expect(404);
+  const moved = (await auth(request(app).patch(route()+'/'+doc.id)).send({recipientId:target,version:doc.version}).expect(200)).body.document;
+  assert.equal(moved.recipientId,target);
+  assert.deepEqual(moved.sharing,{mode:'selected',memberIds:[]});
+  await auth(request(app).get(route()+'/'+doc.id),reader).expect(404);
+});

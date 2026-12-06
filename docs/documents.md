@@ -21,6 +21,19 @@ Images are stored and previewed without extraction or embeddings; their processi
 is `not_applicable`. PDFs show processing status and retry controls. Metadata edits use
 optimistic version checks to prevent stale permission changes.
 
+Edit document also allows changing the care profile within the same family. Only
+uploaders and current owners may reassign a document. Its ID, original bytes,
+upload details, sharing permissions, processing status, and existing chunks are
+retained. The recipient change and version increment are saved together; stale
+edits return 409 and profiles outside the family return 404. The existing list
+filters remain selected, so a reassigned document may leave the current view.
+Chatbot retrieval joins the current document profile, so new searches immediately
+use the new assignment without reprocessing or another embedding API call.
+Reassignment does not rewrite names or other content inside the uploaded file.
+Editors retain their initial document snapshot and send sharing only when the
+user changes it. A profile-only or metadata-only save cannot restore old grants
+after a family member is removed and later rejoins.
+
 ## Storage and processing
 
 PostgreSQL stores original bytes in `care_documents.file_bytes` (`BYTEA`). The
@@ -45,7 +58,7 @@ database transactions. The document remains viewable/downloadable if processing 
   their chunks. Reprocessing makes another embedding API call.
 - A database claim rejects overlapping attempts. After two minutes an abandoned claim
   becomes retryable; attempt tokens stop older work from overwriting a newer attempt.
-- Title/category/sharing edits never re-embed or change processing status. Processing
+- Title/category/sharing/care-profile edits never re-embed or change processing status. Processing
   does not increment the metadata-edit version.
 
 Malformed/encrypted PDFs or PDFs without selectable text are saved but marked failed.

@@ -92,8 +92,10 @@ module.exports = function documentModel(db) {
           },
           async update(row, body) {
             if (body.version !== row.version) throw httpError(409, 'document_conflict', 'This document changed. Cancel editing, refresh the list, and reopen it before saving.');
+            if (body.recipientId) await recipient(body.recipientId);
             await checkSharing(body.sharing);
-            await tx.query('UPDATE care_documents SET version=version+1,title=$2,category=$3,sharing_mode=$4 WHERE id=$1', [row.id, body.title ?? row.title, body.category ?? row.category, body.sharing?.mode ?? row.sharing_mode]);
+            // Chunk retrieval joins this document row, so a reassignment needs no re-embedding.
+            await tx.query('UPDATE care_documents SET version=version+1,title=$2,category=$3,sharing_mode=$4,recipient_id=$5 WHERE id=$1', [row.id, body.title ?? row.title, body.category ?? row.category, body.sharing?.mode ?? row.sharing_mode, body.recipientId ?? row.recipient_id]);
             if (body.sharing) await grants(row.id, body.sharing);
             return wire(await find(row.id));
           },
