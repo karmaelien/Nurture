@@ -302,7 +302,7 @@ describe('dashboard', () => {
     await screen.findByText('$270.50')
     fireEvent.change(screen.getByLabelText('Care profile'), { target: { value: 'r_rose' } })
     fireEvent.change(screen.getByLabelText('Care circle'), { target: { value: 'c_empty' } })
-    await waitFor(() => expect(screen.getAllByText('Nothing to show for this period.')).toHaveLength(3))
+    await waitFor(() => expect(screen.getAllByText('Nothing to show for this period.')).toHaveLength(2))
     expect(await screen.findByText('No doses scheduled on this date for this family.')).toBeInTheDocument()
     expect(await screen.findByText('No medications for this family.')).toBeInTheDocument()
     expect(screen.getByLabelText('Care profile')).toHaveValue('')

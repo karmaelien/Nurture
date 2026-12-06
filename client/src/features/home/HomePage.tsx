@@ -10,6 +10,7 @@ import { circlesApi } from '../../api/circles.ts'
 import type { CircleSummary, ExpenseCategory, CareTask } from '../../api/types.ts'
 import { Button } from '../../components/ui/Button.tsx'
 import { ExpenseForm } from '../expenses/ExpensesPage.tsx'
+import { Budgets } from '../expenses/Budgets.tsx'
 import { useRequiredSession } from '../auth/session.ts'
 import { appointmentUpcomingEnd } from '../appointments/appointment-window.ts'
 import { useExpenses, useTasks } from '../care/queries.ts'
@@ -205,7 +206,7 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
             to={circleLink('/app/expenses', circle.id)}
             icon={<Wallet />}
             query={expenses}
-            empty={!expenses.data?.length}
+            empty={false}
             action={
               <Button disabled={!circle.recipients.length} onClick={() => setAddingExpense(true)}>
                 Add expense
@@ -226,6 +227,7 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
               </div>
             ))}
             <p className="mt-6 text-muted">{expenses.data?.length} recorded expenses · USD</p>
+            <Budgets circle={circle} home />
           </Panel>
           <MedicationPanel
             id="medications"

@@ -162,13 +162,15 @@ type Expense = {
   category: ExpenseCategory;
   amountCents: number; // positive integer; sum integer cents, not floating-point dollars
   currency: "USD"; // initial mock supports USD only
+  version: number; // starts at 1; stale edits/deletions return 409
+  recordedAt: string; // server-generated timestamp
   incurredOn: string; // YYYY-MM-DD calendar date, not a UTC timestamp
 };
 
-type CreateExpenseRequest = Omit<Expense, "id">;
+type CreateExpenseRequest = Omit<Expense, "id" | "version" | "recordedAt">;
 
 // At least one field is required. Omitted fields keep their existing values.
-type UpdateExpenseRequest = Partial<CreateExpenseRequest>
+type UpdateExpenseRequest = Partial<CreateExpenseRequest> & { version: number }
 
 type DocumentCategory = 'medical' | 'insurance' | 'financial' | 'personal' | 'other'
 
@@ -719,7 +721,7 @@ Body: `CreateExpenseRequest`. All fields are required. The server generates the 
 
 #### `PATCH /api/circles/:circleId/expenses/:expenseId`
 
-Body: `UpdateExpenseRequest`. Requires at least one field. Updates only supplied
+Body: `UpdateExpenseRequest`. Requires the displayed `version` and at least one changed field. Stale versions return `409 edit_conflict` without writing. Updates only supplied
 fields and returns the full saved expense. A changed recipient must remain in the
 same circle; the expense ID cannot change.
 
@@ -731,7 +733,7 @@ same circle; the expense ID cannot change.
 
 #### `DELETE /api/circles/:circleId/expenses/:expenseId`
 
-No body. Deletes the expense. A missing or already-deleted expense returns `404`.
+Body: `{ version: number }`, captured when the confirmation opens. Deletes the expense only if its version still matches; otherwise returns `409 edit_conflict`. A missing or already-deleted expense returns `404`.
 
 | Status | Body |
 | --- | --- |
@@ -929,6 +931,27 @@ Any member can ask a question about the circle in plain text. Body: `AskAssistan
 
 ## Patient Assistance
 
+For automatic expense-based price comparisons and budget overruns, see
+[Expenses and budgets](expenses.md). The financial API is enabled separately by
+`ENABLE_FINANCES_API=true` after applying its migration.
+
+| Method | Path under `/api/circles/:circleId` | Body/result |
+| --- | --- | --- |
+| GET | `/finances?asOf=YYYY-MM-DD&recipientId=...` | `{ budgets, overruns, increases }`; recipient filters increases, budgets use all family profiles |
+| POST | `/budgets` | `{ requestId, title, category, startsOn, endsOn, limitCents }` → 201 `{ budget }` |
+| PATCH | `/budgets/:budgetId` | Full budget fields plus `version` → `{ budget }` |
+| DELETE | `/budgets/:budgetId` | `{ version }` → 204; retains expenses |
+
+Budget IDs/request IDs are UUIDs; category is an expense category or null for all.
+Dates are inclusive ISO calendar dates with start ≤ end; limits are integer USD cents
+from 0 through 100000000. Title is trimmed, 1–120 characters. Budgets return `id`,
+`circleId`, fields, and `version`; summaries add `spentCents`, `overCents`, `active`.
+Creation retries are idempotent; stale edit/delete versions return 409. All routes
+require authentication and family membership. Expense requests/responses additionally
+support nullable `medicationId` and `refillSize` (1–80 characters); responses include
+`recordedAt`. Linked records require medication category, refill size, and a medication
+belonging to that expense's person. Unlinked legacy records remain valid.
+
 Staged behind `ENABLE_ASSISTANCE_API=true`, authenticated under
 `/api/circles/:circleId`. See [Patient Assistance](patient-assistance.md) for behavior,
 history rules, activation, and resource sources.
@@ -964,7 +987,7 @@ These aren't part of this contract yet, but the model is built for them:
 - **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
 - **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
 - **Document assistance:** summaries and extracted care actions with user review. Text extraction and vector storage are implemented, and the [assistant](#post-apicirclescircleidassistantquestions) defines how answers and their sources reach the client; retrieval and answer generation are left to teammates.
-- **Other resources:** messages and budgets. Document lists are only needed on the dashboard if a recent-documents section is added.
+- **Other resources:** messages. Document lists are only needed on the dashboard if a recent-documents section is added.
 - **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
 
 ## Connecting the real backend

@@ -37,8 +37,11 @@ export const careApi = {
       method: 'PATCH',
       body,
     }),
-  deleteExpense: (circleId: string, expenseId: string) =>
-    request<void>(resourcePath(circleId, `expenses/${encodeURIComponent(expenseId)}`, {}), { method: 'DELETE' }),
+  deleteExpense: (circleId: string, expenseId: string, version: number) =>
+    request<void>(resourcePath(circleId, `expenses/${encodeURIComponent(expenseId)}`, {}), {
+      method: 'DELETE',
+      body: { version },
+    }),
   appointments: (circleId: string, filters: AppointmentFilters) =>
     request<{ appointments: Appointment[] }>(resourcePath(circleId, 'appointments', filters)),
   createAppointment: (circleId: string, body: AppointmentInput) =>

@@ -4,6 +4,7 @@ import type { AssistanceReport, CircleDetail, Member, User } from '../api/types.
 import { DB_KEY, MockStorageError } from './storage.ts'
 import type { MedicationRevisions } from '../features/medications/medication-occurrences.ts'
 import type { TaskSeries } from '../features/tasks/task-recurrence.ts'
+import type { Budget } from '../api/finances.ts'
 
 // A tiny localStorage-backed stand-in for the real database.
 // Passwords are stored in plain text because this only ever runs in the browser as a mock.
@@ -11,6 +12,9 @@ import type { TaskSeries } from '../features/tasks/task-recurrence.ts'
 type DbUser = User & { password: string }
 
 export type Db = {
+  budgets?: Budget[]
+  retiredBudgetIds?: string[]
+  budgetRequests?: Record<string, string>
   assistanceReports?: AssistanceReport[]
   assistanceRequestKeys?: Record<string, string>
   taskSeries?: TaskSeries[]
@@ -94,6 +98,8 @@ export function readDb(): Db {
       for (const task of db.care.tasks) task.version ??= 1
       // Older demo sessions lack medication definitions; preserve their existing care data.
       db.care.medications ??= seedCareData().medications
+      for (const expense of db.care.expenses) expense.version ??= 1
+      normalizeExpenseLinks(db)
       normalizeAssistance(db)
       for (const medication of db.care.medications) {
         medication.version ??= 1
@@ -121,6 +127,7 @@ export function readDb(): Db {
 }
 
 export function writeDb(db: Db, notify = true) {
+  normalizeExpenseLinks(db)
   normalizeAssistance(db)
   if (notify) db.changeId = crypto.randomUUID()
   try {
@@ -130,6 +137,13 @@ export function writeDb(db: Db, notify = true) {
     throw new MockStorageError(
       'Your changes could not be saved in this browser. Free up browser storage or allow site storage, then try again.',
     )
+  }
+}
+
+function normalizeExpenseLinks(db: Db) {
+  for (const expense of db.care.expenses) {
+    if (expense.medicationId && !db.care.medications?.some((medication) => medication.id === expense.medicationId))
+      expense.medicationId = null
   }
 }
 

@@ -66,6 +66,7 @@ jobs:
       MEDICATION_TEST_DATABASE_URL: postgres://nurture:nurture@localhost:5432/nurture_medications_test
       APPOINTMENT_TEST_DATABASE_URL: postgres://nurture:nurture@localhost:5432/nurture_appointments_test
       EXPENSE_TEST_DATABASE_URL: postgres://nurture:nurture@localhost:5432/nurture_expenses_test
+      FINANCE_TEST_DATABASE_URL: postgres://nurture:nurture@localhost:5432/nurture_finances_test
       TASK_TEST_DATABASE_URL: postgres://nurture:nurture@localhost:5432/nurture_tasks_test
       # The document tests refuse any host but 127.0.0.1.
       DOCUMENT_TEST_DATABASE_URL: postgres://nurture:nurture@127.0.0.1:5432/nurture_documents_test
@@ -88,6 +89,7 @@ jobs:
           createdb nurture_medications_test
           createdb nurture_appointments_test
           createdb nurture_expenses_test
+          createdb nurture_finances_test
           createdb nurture_tasks_test
           createdb nurture_documents_test
       - name: API tests (rebuilds nurture_test from the migrations)
@@ -102,6 +104,8 @@ jobs:
         run: node --test tests/appointments/appointments.integration.test.cjs | tee "$RUNNER_TEMP/appointments.log"
       - name: Expense tests
         run: node --test tests/expenses/expenses.integration.test.cjs | tee "$RUNNER_TEMP/expenses.log"
+      - name: Finance tests
+        run: npm run test:finances | tee "$RUNNER_TEMP/finances.log"
       - name: Document tests
         run: node --test tests/documents/*.test.cjs | tee "$RUNNER_TEMP/documents.log"
       - name: Fail if any suite skipped tests

@@ -290,7 +290,9 @@ it('opens missed doses before reminders without duplicating rows', async () => {
     expect(screen.queryByRole('region', { name: 'Dose reminders' })).not.toBeInTheDocument()
     await closeDoseAttention()
     await user.selectOptions(screen.getByLabelText('Care profile'), 'r_frank')
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Attention Needed' })).not.toBeInTheDocument())
+    await closeDoseAttention()
+    expect(await screen.findByRole('button', { name: '0 missed doses' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '0 dose reminders' })).toBeInTheDocument()
     await closeDoseAttention()
     await user.selectOptions(screen.getByLabelText('Care profile'), 'r_rose')
     attention = await openDoseAttention()
@@ -302,7 +304,9 @@ it('opens missed doses before reminders without duplicating rows', async () => {
     const doses = screen.getByRole('region', { name: 'Medication Schedule' })
     expect(await within(doses).findByText('1 / 2 taken')).toBeInTheDocument()
     await user.click(within(attention).getByRole('button', { name: /^Mark taken: Attention sample/ }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Attention Needed' })).not.toBeInTheDocument())
+    await closeDoseAttention()
+    expect(await screen.findByRole('button', { name: '0 missed doses' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '0 dose reminders' })).toBeInTheDocument()
     expect(await within(doses).findByText('2 / 2 taken')).toBeInTheDocument()
   } finally {
     vi.useRealTimers()
@@ -880,7 +884,9 @@ it('shows todayâ€™s overdue doses on both pages and removes them when taken', as
     await screen.findByRole('heading', { name: 'Medications', level: 1 })
     overdue = await openDoseAttention()
     await user.click(within(overdue).getByRole('button', { name: /^Mark taken: Today overdue sample/ }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Attention Needed' })).not.toBeInTheDocument())
+    await closeDoseAttention()
+    expect(await screen.findByRole('button', { name: '0 missed doses' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '0 dose reminders' })).toBeInTheDocument()
     const dates = dashboardWindow(new Date())
     const { medicationOccurrences } = await careApi.medicationOccurrences('c_demo', {
       from: dates.todayStart,
@@ -933,7 +939,9 @@ it('carries previous-day pending doses across both pages without changing todayâ
         .medicationOccurrences
     const before = await loadToday()
     await user.click(within(previous).getByRole('button', { name: /^Mark taken: Yesterday sample/ }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Attention Needed' })).not.toBeInTheDocument())
+    await closeDoseAttention()
+    expect(await screen.findByRole('button', { name: '0 missed doses' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '0 dose reminders' })).toBeInTheDocument()
     expect(await loadToday()).toEqual(before)
     await closeDoseAttention()
     await user.click(screen.getByRole('link', { name: 'Overview' }))

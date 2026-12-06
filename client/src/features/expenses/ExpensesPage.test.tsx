@@ -3,6 +3,8 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../../test/setup.ts'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it } from 'vitest'
+import { localDate } from './finance-queries.ts'
+import { careApi } from '../../api/care.ts'
 import { authApi } from '../../api/auth.ts'
 import { setToken } from '../../api/token.ts'
 import { DEMO_ACCOUNT, readDb, writeDb } from '../../mocks/db.ts'
@@ -81,4 +83,79 @@ it('dismisses an expense popup by clicking away, but blocks closing during a sav
   } finally {
     release()
   }
+})
+
+it('keeps a stale expense draft and requires reopening before another save', async () => {
+  const { expense } = await careApi.createExpense('c_demo', {
+    recipientId: 'r_rose',
+    description: 'Conflict test',
+    category: 'other',
+    amountCents: 100,
+    currency: 'USD',
+    incurredOn: localDate(new Date()),
+  })
+  const user = userEvent.setup()
+  renderApp('/app/expenses')
+  await user.click(await screen.findByRole('button', { name: 'Edit Conflict test' }))
+  await user.clear(screen.getByLabelText('Description'))
+  await user.type(screen.getByLabelText('Description'), 'My unsaved draft')
+  await careApi.updateExpense('c_demo', expense.id, { amountCents: 500, version: 1 })
+  await user.click(screen.getByRole('button', { name: 'Save expense' }))
+  await screen.findByText(/Close and reopen to review the latest expense/)
+  expect(screen.getByLabelText('Description')).toHaveValue('My unsaved draft')
+  expect(screen.getByRole('button', { name: 'Save expense' })).toBeDisabled()
+  expect(readDb().care.expenses[0]).toMatchObject({ description: 'Conflict test', amountCents: 500, version: 2 })
+})
+
+it('does not delete an expense changed after its confirmation was opened', async () => {
+  const { expense } = await careApi.createExpense('c_demo', {
+    recipientId: 'r_rose',
+    description: 'Delete conflict',
+    category: 'other',
+    amountCents: 100,
+    currency: 'USD',
+    incurredOn: localDate(new Date()),
+  })
+  const user = userEvent.setup()
+  renderApp('/app/expenses')
+  await user.click(await screen.findByRole('button', { name: 'Delete Delete conflict' }))
+  await careApi.updateExpense('c_demo', expense.id, { description: 'Changed by another caregiver', version: 1 })
+  await user.click(
+    within(screen.getByRole('dialog', { name: 'Delete expense?' })).getByRole('button', { name: 'Delete expense' }),
+  )
+  await screen.findByText(/This expense changed/)
+  expect(
+    within(screen.getByRole('dialog', { name: 'Delete expense?' })).getByRole('button', { name: 'Delete expense' }),
+  ).toBeDisabled()
+  expect(readDb().care.expenses[0]).toMatchObject({ description: 'Changed by another caregiver', version: 2 })
+})
+
+it('preserves a deleted medication refill history when editing its expense', async () => {
+  const db = readDb()
+  db.care.expenses.push({
+    id: 'orphan-refill',
+    recipientId: 'r_rose',
+    description: 'Historical refill',
+    category: 'medication',
+    amountCents: 100,
+    currency: 'USD',
+    incurredOn: localDate(new Date()),
+    medicationId: null,
+    refillSize: '30 tablets',
+    version: 1,
+  })
+  writeDb(db)
+  const user = userEvent.setup()
+  renderApp('/app/expenses')
+  await user.click(await screen.findByRole('button', { name: 'Edit Historical refill' }))
+  await user.clear(screen.getByLabelText('Description'))
+  await user.type(screen.getByLabelText('Description'), 'Corrected refill description')
+  await user.click(screen.getByRole('button', { name: 'Save expense' }))
+  await screen.findByText('Expense saved. Clear filters if it is not shown.')
+  expect(readDb().care.expenses[0]).toMatchObject({
+    description: 'Corrected refill description',
+    refillSize: '30 tablets',
+    medicationId: null,
+    version: 2,
+  })
 })

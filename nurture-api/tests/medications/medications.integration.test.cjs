@@ -34,10 +34,8 @@ test(
     const migrationDir = path.join(__dirname, '../../src/db/migrations');
     try {
       await admin.query(`CREATE SCHEMA ${schema}`);
-      for (const file of fs
-        .readdirSync(migrationDir)
-        .filter((file) => file.endsWith('.sql'))
-        .sort()) {
+      const migrations = fs.readdirSync(migrationDir).filter((file) => file.endsWith('.sql')).sort();
+      for (const file of migrations) {
         await db.query(fs.readFileSync(path.join(migrationDir, file), 'utf8').split('-- Down Migration')[0]);
       }
       const insert = async (sql, values = []) =>
@@ -626,31 +624,13 @@ test(
       // A duplicate delivery or revoked membership cannot send another push.
       assert.equal(await deliver(pushDb, subscriptionId, pushDose.id, 'reminder', pushConfig, send), false);
       assert.equal(sends, 1);
-      await db.query(
-        fs
-          .readFileSync(path.join(migrationDir, '1795910400000_patient-assistance.sql'), 'utf8')
-          .split('-- Down Migration')[1],
-      );
-      await db.query(
-        fs
-          .readFileSync(path.join(migrationDir, '1795737600000_medication-push.sql'), 'utf8')
-          .split('-- Down Migration')[1],
-      );
-      const migration = fs.readFileSync(
-        path.join(migrationDir, '1795478400000_create-medications.sql'),
-        'utf8',
-      );
-      const revisionMigration = fs.readFileSync(
-        path.join(migrationDir, '1795564800000_medication-revisions.sql'),
-        'utf8',
-      );
-      const stopMigration = fs.readFileSync(
-        path.join(migrationDir, '1795651200000_stop-medications.sql'),
-        'utf8',
-      );
-      await db.query(stopMigration.split('-- Down Migration')[1]);
-      await db.query(revisionMigration.split('-- Down Migration')[1]);
-      await db.query(migration.split('-- Down Migration')[1]);
+      // Later migrations can depend on medications (including linked expenses).
+      // Roll back every dependent migration in reverse order before dropping the table.
+      for (const file of migrations.filter(file => file >= '1795478400000_create-medications.sql').reverse()) {
+        const down = fs.readFileSync(path.join(migrationDir, file), 'utf8').split('-- Down Migration')[1];
+        assert.ok(down?.trim(), `Missing rollback for ${file}`);
+        await db.query(down);
+      }
       assert.equal(
         (await db.query("SELECT to_regclass('medications') AS table_name")).rows[0].table_name,
         null,

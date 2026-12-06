@@ -20,6 +20,7 @@ import { careHandlers } from './careHandlers.ts'
 import { taskHandlers } from './taskHandlers.ts'
 import { medicationHandlers } from './medicationHandlers.ts'
 import { assistanceHandlers } from './assistanceHandlers.ts'
+import { financeHandlers } from './financeHandlers.ts'
 import { bearerToken, error, unauthorized } from './responses.ts'
 
 async function parseBody<T extends z.ZodType>(request: Request, schema: T) {
@@ -84,6 +85,7 @@ const resetPasswordRequestSchema = z.object({
 })
 
 export const handlers = [
+  ...financeHandlers,
   ...assistanceHandlers,
   ...taskHandlers,
   ...medicationHandlers,
