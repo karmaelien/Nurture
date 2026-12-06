@@ -1,6 +1,6 @@
 import { request } from './client.ts'
-import type { Budget, FinancialSummary } from '../../../shared/finance.mjs'
-export type { Budget, BudgetSummary, CostIncrease, FinancialSummary } from '../../../shared/finance.mjs'
+import type { Budget, FinancialSummary } from '../../../nurture-api/src/shared/finance.mjs'
+export type { Budget, BudgetSummary, CostIncrease, FinancialSummary } from '../../../nurture-api/src/shared/finance.mjs'
 export type BudgetInput = Pick<Budget, 'title' | 'category' | 'startsOn' | 'endsOn' | 'limitCents'>
 const path = (circleId: string) => `/api/circles/${encodeURIComponent(circleId)}`
 export const financesApi = {

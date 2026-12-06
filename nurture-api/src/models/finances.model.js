@@ -22,7 +22,7 @@ module.exports = (db) => ({
       return action({
         async summary({ asOf, recipientId }) {
           const { financialSummary } =
-            await import('../../../shared/finance.mjs');
+            await import('../shared/finance.mjs');
           if (
             recipientId &&
             !(await one(

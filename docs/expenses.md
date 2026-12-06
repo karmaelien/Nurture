@@ -68,7 +68,10 @@ refreshes cannot silently approve deletion of a newer record. Close and reopen
 after a conflict. Expense writes refresh all
 financial summaries; existing storage/focus handling refreshes other demo tabs.
 
-`shared/finance.mjs` calculates summaries in both API modes. PostgreSQL checks family
+`nurture-api/src/shared/finance.mjs` calculates summaries in both API modes.
+The module and its type declarations live under the API source tree so the existing
+Dockerfile includes them; the client imports that same calculation without duplication.
+PostgreSQL checks family
 membership within each budget and expense write transaction, holding membership
 until the write finishes. Summary reads use one repeatable-read
 snapshot for budgets, expenses, and medications. Values are integer cents; totals

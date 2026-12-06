@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 test('budgets use inclusive periods and family totals; price comparisons require matching refill histories', async () => {
-  const { financialSummary } = await import('../../../shared/finance.mjs');
+  const { financialSummary } = await import('../../src/shared/finance.mjs');
   const budgets = [
     {
       id: 'b',

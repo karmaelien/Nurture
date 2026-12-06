@@ -1,6 +1,6 @@
 import { HttpResponse } from 'msw'
 import { z } from 'zod'
-import { financialSummary } from '../../../shared/finance.mjs'
+import { financialSummary } from '../../../nurture-api/src/shared/finance.mjs'
 import { budgetCreateSchema, budgetUpdateSchema } from '../features/expenses/finance-schemas.ts'
 import { http } from './http.ts'
 import { readDb, writeDb } from './db.ts'
