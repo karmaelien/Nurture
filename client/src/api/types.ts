@@ -235,9 +235,7 @@ export type CareDocument = {
   canManage: boolean
 }
 export type CreateDocumentRequest = Pick<CareDocument, 'recipientId' | 'title' | 'category' | 'sharing'>
-export type UpdateDocumentRequest = { version: number } & Partial<
-  Pick<CreateDocumentRequest, 'title' | 'category' | 'sharing'>
->
+export type UpdateDocumentRequest = { version: number } & Partial<CreateDocumentRequest>
 
 export type AssistanceReason = 'price_increase' | 'not_covered'
 export type AssistanceResource = {

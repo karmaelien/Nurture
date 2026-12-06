@@ -213,6 +213,7 @@ async function handle(request: Request, circleId: string, id?: string, file = fa
         'document_conflict',
         'This document changed. Cancel editing, refresh the list, and reopen it before saving.',
       )
+    if (update.recipientId && !circle.recipients.some((person) => person.id === update.recipientId)) return missing()
     Object.assign(record.document, update, { version: record.document.version + 1 })
     return HttpResponse.json({ document: serialize(record.document) })
   }

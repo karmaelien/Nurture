@@ -216,3 +216,63 @@ it('accepts PDFs and images and displays PDF processing progress during the requ
   expect(screen.getByRole('button', { name: 'Uploading and processing…' })).toBeDisabled()
   await screen.findByText('Document uploaded and ready for search.')
 })
+
+it('moves a document to another care profile while preserving the current list filter', async () => {
+  const updates: Record<string, unknown>[] = []
+  server.use(
+    http.patch('/api/circles/:circleId/documents/:documentId', async ({ request }) => {
+      updates.push((await request.clone().json()) as Record<string, unknown>)
+      return undefined
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp('/app/documents')
+  await screen.findByRole('button', { name: /November visit summary/ })
+  await user.selectOptions(screen.getByLabelText('Care profile'), 'r_rose')
+  await user.click(screen.getByRole('button', { name: 'Edit details & sharing' }))
+  const form = within(screen.getByRole('dialog', { name: 'Edit document' }))
+  expect(form.getByLabelText('Care profile')).toHaveValue('r_rose')
+  await user.selectOptions(form.getByLabelText('Care profile'), 'r_frank')
+  await user.click(form.getByRole('button', { name: 'Save changes' }))
+  await screen.findByText('Document saved. Clear filters if it is not shown.')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Care profile')).toHaveValue('r_rose')
+  expect(screen.queryByRole('button', { name: /November visit summary/ })).not.toBeInTheDocument()
+  await user.selectOptions(screen.getByLabelText('Care profile'), 'r_frank')
+  expect(await screen.findByRole('button', { name: /November visit summary/ })).toBeInTheDocument()
+  const { documentsApi } = await import('../../api/documents.ts')
+  const moved = (await documentsApi.list('c_demo')).documents.find((doc) => doc.id === 'doc_demo_0')!
+  expect(updates[0]).toMatchObject({ recipientId: 'r_frank', version: 1 })
+  expect(updates[0]).not.toHaveProperty('sharing')
+  expect(moved).toMatchObject({
+    recipientId: 'r_frank',
+    version: 2,
+    processingStatus: 'ready',
+    fileName: 'november-visit-summary.pdf',
+    sharing: { mode: 'selected', memberIds: ['u_daniel'] },
+  })
+})
+
+it('keeps ordinary metadata edits compatible without sending an unchanged care profile', async () => {
+  const updates: Record<string, unknown>[] = []
+  server.use(
+    http.patch('/api/circles/:circleId/documents/:documentId', async ({ request }) => {
+      updates.push((await request.clone().json()) as Record<string, unknown>)
+      return undefined
+    }),
+  )
+  const user = userEvent.setup()
+  renderApp('/app/documents')
+  await screen.findByRole('button', { name: /November visit summary/ })
+  await user.click(screen.getByRole('button', { name: 'Edit details & sharing' }))
+  const form = within(screen.getByRole('dialog', { name: 'Edit document' }))
+  await user.clear(form.getByLabelText('Document title'))
+  await user.type(form.getByLabelText('Document title'), 'Updated metadata only')
+  await user.selectOptions(form.getByLabelText('Document category'), 'personal')
+  await user.click(form.getByRole('button', { name: 'Save changes' }))
+  await screen.findByText('Document saved. Clear filters if it is not shown.')
+  expect(updates).toHaveLength(1)
+  expect(updates[0]).not.toHaveProperty('recipientId')
+  expect(updates[0]).not.toHaveProperty('sharing')
+  expect(updates[0]).toMatchObject({ title: 'Updated metadata only', category: 'personal', version: 1 })
+})
