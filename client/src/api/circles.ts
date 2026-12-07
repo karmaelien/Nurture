@@ -25,4 +25,7 @@ export const circlesApi = {
       method: 'PUT',
       body: { relationship },
     }),
+  /** Owner only. Removes another caregiver; see the contract for what changes with them. */
+  removeMember: (circleId: string, userId: string) =>
+    request<void>(`${circlePath(circleId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 }

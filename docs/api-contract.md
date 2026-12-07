@@ -27,7 +27,8 @@ Rules:
 - **Owners** can also rename the circle and invite people to it. Every circle has at least one owner. The user who creates a circle is its owner.
 - **Joining takes consent.** Sharing with a new member, including their profile, starts only once they accept an invite.
 - **Where care data lives:** medications, appointments, tasks, expenses, and documents belong to a recipient. Messages and budgets belong to the circle.
-- **Not in scope yet:** removing members, leaving or deleting a circle, finer-grained roles (such as view-only), and linking a recipient to their own user account. The model leaves room for each without restructuring.
+- **Owners can remove other members** (`DELETE .../members/:userId`). The owner can't be removed.
+- **Not in scope yet:** leaving a circle yourself, deleting a circle, finer-grained roles (such as view-only), and linking a recipient to their own user account. The model leaves room for each without restructuring.
 
 ## Conventions
 
@@ -381,6 +382,23 @@ The body must also include `version`: the `Recipient.version` the edit is based 
 | 400    | `validation_error` (also when `version` is missing)                                           |
 | 404    | `not_found` (also when the recipient isn't in this circle)                                    |
 | 409    | `edit_conflict`, plus `recipient: Recipient` with the current details: `{ error, recipient }` |
+
+#### `DELETE /api/circles/:circleId/members/:userId`
+
+Owner only. Removes another caregiver from the circle. No body. They lose access immediately: afterwards the circle returns `404` for them, like any circle they aren't in. In the same change:
+
+- Their relationship labels for the circle's recipients are deleted.
+- Tasks, appointments and medications assigned to them become unassigned (`assignedCaregiverId: null`).
+- They're removed from every document's selected members, so documents shared only with them are no longer shared with them.
+- Nothing they added is deleted: documents they uploaded, expenses, reports and budgets stay.
+
+They can be invited again later, but earlier document sharing isn't restored.
+
+| Status | Body                                                                         |
+| ------ | ---------------------------------------------------------------------------- |
+| 204    | (empty)                                                                      |
+| 403    | `forbidden` (a member who isn't the owner, or removing the owner)            |
+| 404    | `not_found` (not in this circle, or the user isn't a member of it)           |
 
 ### Invites
 

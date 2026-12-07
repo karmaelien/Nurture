@@ -1,7 +1,7 @@
 import { delayedHttp as http } from './http.ts'
 import { HttpResponse } from 'msw'
 import { assistantHandlers } from './assistantHandlers.ts'
-import { documentHandlers } from './documentHandlers.ts'
+import { documentHandlers, removeDocumentGrants } from './documentHandlers.ts'
 import { z } from 'zod'
 import type { AuthResponse, CircleSummary, Recipient, RecipientConflictBody, Session } from '../api/types.ts'
 import { forgotPasswordSchema, loginSchema, registerSchema } from '../features/auth/schemas.ts'
@@ -138,6 +138,37 @@ export const handlers = [
     writeDb(db)
     const circle: CircleSummary = toSession(db, userId).circles.find((circle) => circle.id === circleId)!
     return HttpResponse.json({ circle }, { status: 201 })
+  }),
+
+  // Mirrors nurture-api's members.controller.js remove, and the database cascades behind it.
+  http.delete('/api/circles/:circleId/members/:userId', async ({ request, params }) => {
+    const db = readDb()
+    const userId = signedInUserId(db, request)
+    if (!userId) return unauthorized()
+    const circle = db.circles.find((item) => item.id === params.circleId)
+    const caller = circle?.members.find((member) => member.user.id === userId)
+    if (!circle || !caller) return error(404, 'not_found', 'Circle not found.')
+    if (caller.role !== 'owner') return error(403, 'forbidden', "You don't have permission to do that.")
+    const target = circle.members.find((member) => member.user.id === params.userId)
+    if (!target) return error(404, 'not_found', 'Member not found.')
+    if (target.role === 'owner') return error(403, 'forbidden', "The owner can't be removed.")
+
+    // Their labels live on the membership here, so they go with it.
+    circle.members = circle.members.filter((member) => member !== target)
+    // ON DELETE SET NULL (assigned_caregiver_id): their work stays, unassigned.
+    const people = new Set(circle.recipients.map((recipient) => recipient.id))
+    const records = [...db.care.appointments, ...db.care.medications, ...db.care.tasks]
+    for (const record of records) {
+      if (people.has(record.recipientId) && record.assignedCaregiverId === target.user.id)
+        record.assignedCaregiverId = null
+    }
+    for (const series of db.taskSeries ?? []) {
+      if (series.circleId === circle.id && series.assignedCaregiverId === target.user.id)
+        series.assignedCaregiverId = null
+    }
+    removeDocumentGrants(circle.id, target.user.id)
+    writeDb(db)
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.post('/api/circles/:circleId/recipients', async ({ request, params }) => {
