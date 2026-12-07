@@ -1,6 +1,15 @@
 import { clsx } from 'clsx'
 
-export function Logo({ size = 'md', className }: { size?: 'sm' | 'md'; className?: string }) {
+/** `compact` shows only the mark on phones, to leave room in a crowded header. */
+export function Logo({
+  size = 'md',
+  compact = false,
+  className,
+}: {
+  size?: 'sm' | 'md'
+  compact?: boolean
+  className?: string
+}) {
   return (
     <span
       className={clsx(
@@ -18,7 +27,7 @@ export function Logo({ size = 'md', className }: { size?: 'sm' | 'md'; className
       >
         <span className={clsx('rounded-full bg-pine', size === 'md' ? 'size-2.5' : 'size-2')} />
       </span>
-      Nurture
+      <span className={clsx(compact && 'max-sm:sr-only')}>Nurture</span>
     </span>
   )
 }

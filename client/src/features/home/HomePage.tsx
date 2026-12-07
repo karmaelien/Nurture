@@ -1,6 +1,5 @@
 import { QueryFeedback } from '../../components/ui/QueryFeedback.tsx'
 import { Alert } from '../../components/ui/Alert.tsx'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { circleLink, useCircleSelection } from '../circles/selection.ts'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -246,7 +245,7 @@ function CircleDashboard({ circle }: { circle: CircleSummary }) {
 export function HomePage() {
   const { user, circles } = useRequiredSession()
   const today = useMinute()
-  const { circle, selectCircle } = useCircleSelection(circles)
+  const { circle } = useCircleSelection(circles)
   const { hash, key: locationKey } = useLocation()
   useEffect(() => {
     if (hash === '#tasks') document.getElementById('tasks')?.scrollIntoView({ block: 'start' })
@@ -257,7 +256,6 @@ export function HomePage() {
         <PageHeader
           title="Overview"
           description={today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-          aside={<CircleSelection circles={circles} circle={circle} onChange={selectCircle} />}
         />
         {/* RequireCircle guarantees a circle, so only an unknown ?circleId lands here. */}
         {circle ? (

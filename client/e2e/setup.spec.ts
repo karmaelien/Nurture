@@ -32,7 +32,7 @@ test('a new caregiver sets up their profile and the people they care for', async
   await expect(page).toHaveURL('/app')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
-  await expect(page.getByLabel('Care circle').locator('option:checked')).toHaveText('Alvarez family')
+  await expect(page.getByRole('button', { name: 'Care circle: Alvarez family' })).toBeVisible()
 })
 
 test('going back after creating the circle does not offer to create another', async ({ page }) => {

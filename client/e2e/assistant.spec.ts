@@ -21,8 +21,8 @@ test('asks Nurture about the circle and follows a source', async ({ page, isMobi
   } else {
     // On wide screens the page moves over, so nothing on it is hidden behind the panel.
     const panelLeft = (await panel.boundingBox())!.x
-    const logOut = (await page.getByRole('button', { name: 'Log out' }).boundingBox())!
-    expect(logOut.x + logOut.width).toBeLessThanOrEqual(panelLeft)
+    const account = (await page.getByRole('button', { name: 'Maya, account' }).boundingBox())!
+    expect(account.x + account.width).toBeLessThanOrEqual(panelLeft)
     await expect(panel.getByRole('textbox', { name: 'Ask a question' })).toBeFocused()
   }
 

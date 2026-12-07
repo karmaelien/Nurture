@@ -1,7 +1,6 @@
 import { QueryFeedback } from '../../components/ui/QueryFeedback.tsx'
 import { useCareSelection } from '../care/selection.ts'
 import { CareProfileSelection } from '../care/CareProfileSelection.tsx'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { useCircleSelection } from '../circles/selection.ts'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { CircleSummary, Expense, ExpenseCategory } from '../../api/types.ts'
@@ -470,15 +469,11 @@ function CircleExpenses({ circle }: { circle: CircleSummary }) {
 /** Rendered inside AppLayout, which supplies the shared header and navigation. */
 export function ExpensesPage() {
   const { circles } = useRequiredSession()
-  const { circle, selectCircle } = useCircleSelection(circles)
+  const { circle } = useCircleSelection(circles)
   return (
     <div className="min-h-dvh">
       <main className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
-        <PageHeader
-          title="Care expenses"
-          description="Keep track of what caring costs."
-          aside={<CircleSelection circles={circles} circle={circle} onChange={selectCircle} />}
-        />
+        <PageHeader title="Care expenses" description="Keep track of what caring costs." />
         {circle ? (
           <CircleExpenses key={circle.id} circle={circle} />
         ) : (

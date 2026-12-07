@@ -10,7 +10,6 @@ import { Button } from '../../components/ui/Button.tsx'
 import { SelectField, TextField } from '../../components/ui/Field.tsx'
 import { useRequiredSession } from '../auth/session.ts'
 import { useTasks } from '../care/queries.ts'
-import { CircleSelection } from '../circles/CircleSelection.tsx'
 import { useCircleSelection } from '../circles/selection.ts'
 import { useMinute } from '../profiles/time.ts'
 import { TaskListItem } from './TaskListItem.tsx'
@@ -235,14 +234,10 @@ function TaskList({ circle }: { circle: CircleSummary }) {
 
 export function TasksPage() {
   const { circles } = useRequiredSession()
-  const { circle, selectCircle } = useCircleSelection(circles)
+  const { circle } = useCircleSelection(circles)
   return (
     <main className="mx-auto max-w-6xl px-5 py-5 sm:px-8">
-      <PageHeader
-        title="Tasks"
-        description="Care tasks and caregiver assignments for your family."
-        aside={<CircleSelection circles={circles} circle={circle} onChange={selectCircle} />}
-      />
+      <PageHeader title="Tasks" description="Care tasks and caregiver assignments for your family." />
       {circle ? (
         <TaskList key={circle.id} circle={circle} />
       ) : (
