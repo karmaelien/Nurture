@@ -11,6 +11,16 @@ import type { Budget } from '../api/finances.ts'
 
 type DbUser = User & { password: string }
 
+/** One row per (circle, invitee), as in the real `invites` table. */
+export type DbInvite = {
+  circleId: string
+  inviteeId: string
+  invitedBy: string
+  status: 'pending' | 'accepted' | 'declined'
+  createdAt: string
+  expiresAt: string
+}
+
 export type Db = {
   budgets?: Budget[]
   retiredBudgetIds?: string[]
@@ -29,6 +39,7 @@ export type Db = {
   sessions: Record<string, string>
   /** Password reset token -> user id. The real API stores only a hash, with a 1 hour expiry. */
   resetTokens?: Record<string, string>
+  invites?: DbInvite[]
 }
 
 // Bump the version whenever the shape changes, so stale browser data is replaced rather than misread.
