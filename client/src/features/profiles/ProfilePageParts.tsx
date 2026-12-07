@@ -21,9 +21,9 @@ export function BackLink({ to, children }: { to: string; children: ReactNode }) 
 }
 
 /** A white card with a small heading, used for each block of a profile. */
-export function ProfileSection({ title, children }: { title: string; children: ReactNode }) {
+export function ProfileSection({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
-    <section className="rounded-panel border border-line bg-surface p-5 sm:p-6" aria-label={title}>
+    <section id={id} className="rounded-panel border border-line bg-surface p-5 sm:p-6" aria-label={title}>
       <h2 className="mb-4 font-display text-h3 font-semibold">{title}</h2>
       {children}
     </section>

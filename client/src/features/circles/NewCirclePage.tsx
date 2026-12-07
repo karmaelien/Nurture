@@ -6,12 +6,10 @@ import { FocusLayout } from '../../layouts/FocusLayout.tsx'
 import { useRequiredSession } from '../auth/session.ts'
 import { profilePaths } from '../profiles/paths.ts'
 import { AddMorePeople } from './AddMorePeople.tsx'
+import type { CircleArrivalState } from './CircleArrivalNotice.tsx'
 import { CreateCircleForm } from './CreateCircleForm.tsx'
 import { newCirclePaths } from './paths.ts'
 import { circleLink } from './selection.ts'
-
-/** What the Overview shows after "Go to …", so the user knows the whole app switched circles. */
-export type CircleCreatedState = { createdCircle: string }
 
 /**
  * Starts another care circle after setup, from the header's circle switcher.
@@ -74,7 +72,7 @@ export function NewCirclePeoplePage() {
         finish={
           <Link
             to={circleLink('/app', circle.id)}
-            state={{ createdCircle: circle.name } satisfies CircleCreatedState}
+            state={{ arrivedIn: circle.name } satisfies CircleArrivalState}
             className={buttonClasses({ size: 'lg', block: true })}
           >
             Go to {circle.name}
