@@ -49,7 +49,6 @@ export function FamilyPage() {
           <Alert tone="success">{removed}</Alert>
         </div>
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-2">
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <section className="rounded-panel border border-line bg-surface p-5 sm:p-6">
           <FeatureToolbar
