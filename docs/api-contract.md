@@ -454,6 +454,8 @@ Requires auth. Declines the signed-in user's pending invite to that circle. No b
 
 The `/api/invites` endpoints are rate limited per address and return `429` when the limit is reached.
 
+The client shows pending invites as a dot on the account menu, on My profile, and in setup step 2, so a new user can join instead of creating a circle. Because the limit covers listing as well as answering, it checks `GET /api/invites` at most every 5 minutes while the tab is in use, and again after each answer.
+
 ### Medication notification subscriptions (real backend)
 
 Mounted at `/api/medication-notifications` when `ENABLE_MEDICATIONS_API=true`.

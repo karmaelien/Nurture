@@ -1,16 +1,18 @@
 import { X } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router'
 import { Alert } from '../../components/ui/Alert.tsx'
-import type { CircleCreatedState } from './NewCirclePage.tsx'
+
+/** Location state for arriving in a circle the user just started or joined. */
+export type CircleArrivalState = { arrivedIn: string }
 
 /**
- * After starting a new circle, every page now shows that circle. Say so once, and point at the
- * switcher, so the user isn't surprised that their other family's records seem to be gone.
+ * After starting or joining a circle, every page now shows that circle. Say so once, and point at
+ * the switcher, so the user isn't surprised that their other family's records seem to be gone.
  */
-export function CircleCreatedNotice() {
+export function CircleArrivalNotice() {
   const location = useLocation()
   const navigate = useNavigate()
-  const name = (location.state as Partial<CircleCreatedState> | null)?.createdCircle
+  const name = (location.state as Partial<CircleArrivalState> | null)?.arrivedIn
   if (typeof name !== 'string') return null
   return (
     <div className="mx-auto max-w-6xl px-5 pt-5 sm:px-8">

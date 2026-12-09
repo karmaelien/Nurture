@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from './Button.tsx'
 import { closeOnBackdropClick } from '../../features/appointments/dialog.ts'
 
@@ -29,18 +29,21 @@ export function FormDialog({
   const generatedHeading = useId()
   const heading = titleId ?? generatedHeading
   const blocked = () => busy || !!isBusy?.()
+  // Read during the first render, before an autoFocus field inside can take focus, so closing
+  // returns focus to the control that opened the dialog.
+  const [opener] = useState(() => document.activeElement)
   useEffect(() => {
     const element = dialog.current
     if (!open) {
       if (element?.open) element.close()
       return
     }
-    const previous = document.activeElement
+    const previous = element?.contains(document.activeElement) ? opener : document.activeElement
     if (!element?.open) element?.showModal()
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
     }
-  }, [dialog, open])
+  }, [dialog, open, opener])
   return (
     <dialog
       ref={dialog}

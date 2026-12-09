@@ -7,6 +7,7 @@ import { Alert } from '../../components/ui/Alert.tsx'
 import { Button } from '../../components/ui/Button.tsx'
 import { PageHeader } from '../../components/ui/PageHeader.tsx'
 import { useLogout, useRequiredSession } from '../auth/session.ts'
+import { ProfileInvitations } from '../invites/ProfileInvitations.tsx'
 import { linkCardClasses } from './cardClasses.ts'
 import { useUpdateProfile } from './mutations.ts'
 import { profilePaths } from './paths.ts'
@@ -44,6 +45,10 @@ export function MyProfilePage() {
   return (
     <PageMain narrow>
       <PageHeader title="My profile" description="People in your care circles see these details." />
+      {/* Above your details, since an invite is waiting on you. */}
+      <div className="mb-6 empty:hidden">
+        <ProfileInvitations />
+      </div>
 
       <FormProvider {...form}>
         <form

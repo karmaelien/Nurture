@@ -21,6 +21,7 @@ import { taskHandlers } from './taskHandlers.ts'
 import { medicationHandlers } from './medicationHandlers.ts'
 import { assistanceHandlers } from './assistanceHandlers.ts'
 import { financeHandlers } from './financeHandlers.ts'
+import { inviteHandlers } from './inviteHandlers.ts'
 import { bearerToken, error, unauthorized } from './responses.ts'
 
 async function parseBody<T extends z.ZodType>(request: Request, schema: T) {
@@ -94,6 +95,7 @@ export const handlers = [
   ...appointmentHandlers,
   ...expenseHandlers,
   ...assistantHandlers,
+  ...inviteHandlers,
   http.get('/api/circles/:circleId', async ({ request, params }) => {
     const db = readDb()
     const userId = signedInUserId(db, request)

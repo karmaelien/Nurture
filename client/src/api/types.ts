@@ -167,6 +167,14 @@ export type ForgotPasswordRequest = { email: string }
 export type ResetPasswordRequest = { token: string; newPassword: string }
 export type MessageResponse = { message: string }
 
+/** A pending invite, as the invitee sees it. Nothing inside the circle is shown until they accept. */
+export type Invite = {
+  circleId: string
+  circleName: string
+  invitedBy: string | null // the inviting owner's name; null if that account was deleted
+}
+export type InviteRequest = { email: string }
+
 export type UpdateProfileRequest = { name?: string; phone?: string | null; timeZone?: string | null }
 
 export type RecipientInput = {

@@ -17,7 +17,7 @@ export function AddMorePeople({ circle, finish }: { circle: CircleSummary; finis
       <h1 className="font-display text-h1 font-bold">Anyone else in {circle.name}?</h1>
       <p className="mt-2 text-muted">Add anyone else your family cares for, like a second grandparent.</p>
 
-      <ul className="mt-8 grid gap-3" aria-label="People you care for">
+      <ul className="mt-8 grid grid-cols-1 gap-3" aria-label="People you care for">
         {circle.recipients.map((recipient) => (
           <li key={recipient.id}>
             <RecipientCard recipient={recipient} />
