@@ -1,12 +1,15 @@
-import { ChevronRight, UserPlus } from 'lucide-react'
+import { ChevronRight, MailPlus, UserPlus } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { errorMessage } from '../../api/client.ts'
 import { PageHeader } from '../../components/ui/PageHeader.tsx'
 import { FeatureToolbar } from '../../components/ui/FeatureToolbar.tsx'
 import type { Member } from '../../api/types.ts'
 import { Alert } from '../../components/ui/Alert.tsx'
+import { Button } from '../../components/ui/Button.tsx'
 import { buttonClasses } from '../../components/ui/buttonClasses.ts'
 import { useRequiredSession } from '../auth/session.ts'
+import { InviteCaregiverDialog } from '../invites/InviteCaregiverDialog.tsx'
 import { linkCardClasses } from './cardClasses.ts'
 import { profilePaths } from './paths.ts'
 import { PersonAvatar } from './PersonAvatar.tsx'
@@ -21,6 +24,7 @@ export function FamilyPage() {
   const { user, circles } = useRequiredSession()
   const circle = circles.find((item) => item.id === circleId)
   const detail = useCircleDetail(circleId, { enabled: !!circle })
+  const [inviting, setInviting] = useState(false)
 
   if (!circle) {
     return (
@@ -38,7 +42,7 @@ export function FamilyPage() {
   return (
     <PageMain>
       <PageHeader title={circle.name} description="Everyone in this care circle." />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <section className="rounded-panel border border-line bg-surface p-5 sm:p-6">
           <FeatureToolbar
             actions={
@@ -54,7 +58,7 @@ export function FamilyPage() {
           >
             <h2 className="flex h-11 items-center font-display text-h3 font-semibold">People you care for</h2>
           </FeatureToolbar>
-          <ul aria-label="People you care for" className="grid max-h-[38rem] gap-3 overflow-y-auto pr-2">
+          <ul aria-label="People you care for" className="grid max-h-[38rem] grid-cols-1 gap-3 overflow-y-auto pr-2">
             {circle.recipients.map((recipient) => (
               <li key={recipient.id}>
                 <RecipientCard recipient={recipient} to={profilePaths.person(circle.id, recipient.id)} />
@@ -63,7 +67,17 @@ export function FamilyPage() {
           </ul>
         </section>
         <section className="rounded-panel border border-line bg-surface p-5 sm:p-6">
-          <FeatureToolbar>
+          <FeatureToolbar
+            actions={
+              // Only owners can invite (the API returns 403 for members).
+              circle.role === 'owner' && (
+                <Button variant="outline" onClick={() => setInviting(true)}>
+                  <MailPlus className="size-4" aria-hidden />
+                  Invite a caregiver
+                </Button>
+              )
+            }
+          >
             <h2 className="flex h-11 items-center font-display text-h3 font-semibold">Caregivers</h2>
           </FeatureToolbar>
           {detail.isPending ? (
@@ -71,7 +85,7 @@ export function FamilyPage() {
           ) : detail.isError ? (
             <Alert tone="danger">{errorMessage(detail.error)}</Alert>
           ) : (
-            <ul aria-label="Caregivers" className="grid max-h-[38rem] gap-3 overflow-y-auto pr-2">
+            <ul aria-label="Caregivers" className="grid max-h-[38rem] grid-cols-1 gap-3 overflow-y-auto pr-2">
               {members.map((member) => (
                 <li key={member.user.id}>
                   <CaregiverCard
@@ -87,6 +101,7 @@ export function FamilyPage() {
           )}
         </section>
       </div>
+      {inviting && <InviteCaregiverDialog circle={circle} onClose={() => setInviting(false)} />}
     </PageMain>
   )
 }
