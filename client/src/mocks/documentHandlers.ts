@@ -13,6 +13,16 @@ export function resetMockDocuments() {
   records.clear()
   seeded = false
 }
+/** Mirrors the real cascade: a removed member's document grants go with their membership. */
+export function removeDocumentGrants(circleId: string, userId: string) {
+  seed()
+  for (const record of records.values()) {
+    if (record.circleId !== circleId) continue
+    const { sharing } = record.document
+    if (sharing.mode === 'selected' && sharing.memberIds.includes(userId))
+      record.document.sharing = { mode: 'selected', memberIds: sharing.memberIds.filter((id) => id !== userId) }
+  }
+}
 // Files live in memory only; this is a browser demo, not persistent/private storage.
 function samplePdf(title: string) {
   const stream = `BT /F1 16 Tf 40 750 Td (${title}) Tj 0 -35 Td (Nurture sample document - demonstration only.) Tj ET`

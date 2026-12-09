@@ -20,8 +20,18 @@ async function loadSession(): Promise<Session | null> {
   }
 }
 
+/**
+ * Rechecked when you return to the tab, at most every 5 minutes, so circles you were added to or
+ * removed from show up without a reload. A 404 from any request also rechecks it (see Providers).
+ */
 export function useSession() {
-  return useQuery({ queryKey: sessionKey, queryFn: loadSession, staleTime: Infinity, retry: false })
+  return useQuery({
+    queryKey: sessionKey,
+    queryFn: loadSession,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  })
 }
 
 /** For components rendered behind RequireSession, where the session is guaranteed. */

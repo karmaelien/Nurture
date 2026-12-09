@@ -8,6 +8,7 @@ import { useRequiredSession } from '../auth/session.ts'
 import { displayName, shortName } from './names.ts'
 import { profilePaths } from './paths.ts'
 import { PersonAvatar } from './PersonAvatar.tsx'
+import { RemoveCaregiver } from './RemoveCaregiver.tsx'
 import { BackLink, Fact, Facts, LoadingPanel, NotFoundPanel, PageMain, ProfileSection } from './ProfilePageParts.tsx'
 import { useCircleDetail } from './queries.ts'
 import { clockTime, useMinute, zoneName } from './time.ts'
@@ -108,6 +109,7 @@ function CaregiverProfile({ circle, member }: { circle: CircleDetail; member: Me
             })}
           </Facts>
         </ProfileSection>
+        <RemoveCaregiver circle={circle} member={member} />
       </div>
     </PageMain>
   )

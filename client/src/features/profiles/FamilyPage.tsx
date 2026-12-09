@@ -1,6 +1,6 @@
+import { Link, useLocation, useParams } from 'react-router'
 import { ChevronRight, MailPlus, UserPlus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
 import { errorMessage } from '../../api/client.ts'
 import { PageHeader } from '../../components/ui/PageHeader.tsx'
 import { FeatureToolbar } from '../../components/ui/FeatureToolbar.tsx'
@@ -16,6 +16,7 @@ import { PersonAvatar } from './PersonAvatar.tsx'
 import { LoadingPanel, NotFoundPanel, PageMain } from './ProfilePageParts.tsx'
 import { useCircleDetail } from './queries.ts'
 import { RecipientCard } from './RecipientCard.tsx'
+import type { CaregiverRemovedState } from './RemoveCaregiver.tsx'
 import { clockTime, useMinute, zoneName } from './time.ts'
 
 /** Everyone in a care circle: the people it cares for and the caregivers in it. */
@@ -24,6 +25,7 @@ export function FamilyPage() {
   const { user, circles } = useRequiredSession()
   const circle = circles.find((item) => item.id === circleId)
   const detail = useCircleDetail(circleId, { enabled: !!circle })
+  const removed = (useLocation().state as Partial<CaregiverRemovedState> | null)?.removedCaregiver
   const [inviting, setInviting] = useState(false)
 
   if (!circle) {
@@ -42,6 +44,11 @@ export function FamilyPage() {
   return (
     <PageMain>
       <PageHeader title={circle.name} description="Everyone in this care circle." />
+      {typeof removed === 'string' && (
+        <div className="mb-5">
+          <Alert tone="success">{removed}</Alert>
+        </div>
+      )}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
         <section className="rounded-panel border border-line bg-surface p-5 sm:p-6">
           <FeatureToolbar

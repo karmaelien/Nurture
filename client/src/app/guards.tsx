@@ -7,7 +7,7 @@ import { useRequiredSession, useSession } from '../features/auth/session.ts'
 export function GuestOnly() {
   const { data: session, isPending, error, refetch } = useSession()
   if (isPending) return <FullPageSpinner />
-  if (error) return <FullPageError message={errorMessage(error)} onRetry={() => refetch()} />
+  if (error && !session) return <FullPageError message={errorMessage(error)} onRetry={() => refetch()} />
   // Every successful login starts at Home, including visits with an old ?next= URL.
   if (session) return <Navigate to="/app" replace />
   return <Outlet />
@@ -17,7 +17,8 @@ export function GuestOnly() {
 export function RequireSession() {
   const { data: session, isPending, error, refetch } = useSession()
   if (isPending) return <FullPageSpinner />
-  if (error) return <FullPageError message={errorMessage(error)} onRetry={() => refetch()} />
+  // A failed background recheck keeps the session it already has, rather than blanking the app.
+  if (error && !session) return <FullPageError message={errorMessage(error)} onRetry={() => refetch()} />
   if (!session) return <Navigate to="/login" replace />
   return <Outlet />
 }

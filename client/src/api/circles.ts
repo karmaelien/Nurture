@@ -27,6 +27,9 @@ export const circlesApi = {
       method: 'PUT',
       body: { relationship },
     }),
+  /** Owner only. Removes another caregiver; see the contract for what changes with them. */
+  removeMember: (circleId: string, userId: string) =>
+    request<void>(`${circlePath(circleId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
   /** Owner only. The same message whether or not the email has an account. */
   invite: (circleId: string, body: InviteRequest) =>
     request<MessageResponse>(`${circlePath(circleId)}/invites`, { method: 'POST', body }),
