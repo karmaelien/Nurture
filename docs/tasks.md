@@ -127,8 +127,7 @@ partial history retries automatically in bounded batches and shows a loading mes
 and an “At least” count on Home. All generation, task writes, deletion exceptions,
 and series stops share the existing Web Lock. Read generation does not change the
 cross-tab user-write marker, preventing refresh loops. Browser storage failures
-return 503. The frontend continues to use this browser database; the staged PostgreSQL
-implementation is described below.
+return 503. This browser storage applies only in mock mode; the PostgreSQL implementation is described below.
 
 `POST /api/circles/:circleId/tasks` optionally accepts `recurrence: { unit: 'days' |
 'weeks', interval, daysOfWeek, timeZone, end }`. End is `{ kind: 'never' }`,
@@ -238,8 +237,7 @@ No new production database is created. Only schedule/date exceptions remain afte
 deleting an occurrence; its details and completion record are removed.
 
 Routes mount after authentication only when `ENABLE_TASKS_API=true` is set before
-starting the server. This flag has not been enabled, and frontend mock routing has
-not changed. Activation requires running the existing migration command against
+starting the server. The frontend must also use `VITE_USE_MOCKS=false`. Activation requires running the migration command against
 the configured application database and connecting the frontend/authentication/family
 endpoints to the real API together. Browser mock data is not automatically imported.
 Do not enable the flag alone and expect the mock frontend to use PostgreSQL.

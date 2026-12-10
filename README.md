@@ -1,64 +1,101 @@
 # Nurture
 
-Family care coordination built with React, TypeScript, Vite, Node.js, and Express. A shared hub for families providing informal care: medications, appointments, documents, costs, and updates in one place.
+**Live application:** [nurture-design-proj.vercel.app](https://nurture-design-proj.vercel.app/)
+
+A family care coordination app for appointments, medications, tasks, expenses, documents, and document-based chat. Built with React, TypeScript, Express, and PostgreSQL.
 
 ## Requirements
 
-Use Node.js 24 LTS and npm. The client is TypeScript; the server is JavaScript.
+- **Node.js 24** and npm (`nvm use` if you have nvm installed).
+- **PostgreSQL 16+**, running locally, with the `citext` and `vector` (pgvector) extensions available. The database user must be able to create these extensions.
+- An **OpenAI API key** for PDF indexing and chatbot answers. Other core features work without it.
 
-## Getting started
+## Install and run
 
-From the repository root:
+Run these commands from the extracted project folder. They use a macOS/Linux shell; on Windows, copy the environment files manually if needed.
+
+### 1. Install dependencies and create the database
 
 ```bash
 npm run setup
+createdb -h localhost -p 5432 -U YOUR_POSTGRES_USER nurture_local
+cp nurture-api/.env.example nurture-api/.env
+cp client/.env.example client/.env.local
+```
+
+Replace `YOUR_POSTGRES_USER` with your PostgreSQL username. Skip database creation if `nurture_local` already exists.
+
+### 2. Configure the environment
+
+Set these values in `nurture-api/.env`, replacing the database credentials:
+
+```env
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/nurture_local
+DATABASE_SSL=false
+PORT=3000
+CORS_ORIGINS=http://localhost:5173
+APP_URL=http://localhost:5173
+ENABLE_APPOINTMENTS_API=true
+ENABLE_MEDICATIONS_API=true
+ENABLE_TASKS_API=true
+ENABLE_FINANCES_API=true
+ENABLE_ASSISTANCE_API=true
+OPENAI_API_KEY=
+```
+
+If your local database needs no password, use `postgresql://USER@localhost:5432/nurture_local`. Add your OpenAI key to enable PDF indexing and chat; keep it out of frontend files.
+
+Set `client/.env.local` to:
+
+```env
+VITE_USE_MOCKS=false
+VITE_API_URL=
+```
+
+The blank API URL uses Vite's proxy to the local backend on port 3000. Local email messages appear in the backend terminal; browser push notifications require additional [configuration](docs/medications.md).
+
+### 3. Apply migrations and launch
+
+```bash
+npm run migrate:up --prefix nurture-api
 npm run dev
 ```
 
-Open the URL printed by Vite (normally http://localhost:5173).
-The API runs at http://localhost:3000; its health endpoint is `/api/health`.
-Until the real auth endpoints exist, the client uses an in-browser mock backend.
-Log in with `demo@nurture.app` / `caregiver123`. See [`client/README.md`](client/README.md).
+Open **http://localhost:5173** (or the URL Vite prints). Register a new account, create a care circle, and add a recipient. Local data is separate from the deployed application.
 
-`npm run dev` starts both services. Press Ctrl+C to stop them.
-Commit all three package-lock.json files; do not commit node_modules or .env files.
+Both services run in this terminal; press **Ctrl+C** to stop them. Check the database connection at **http://localhost:3000/health**. To test chat, upload a selectable-text PDF for a recipient and wait for processing to succeed. Images can be stored but are not indexed for chat.
 
-## Structure
+## Optional UI demo
 
-- `client/`: React + TypeScript UI. See its README for scripts, design rules, and the mock backend.
-- `docs/api-contract.md` (added in #1): The API the client expects. Backend endpoints should match it.
-- `server/src/index.js`: Express entry point and health endpoint.
-- `server/.env.example`: Optional backend configuration. Copy to `server/.env` to customize.
-
-The default API port is 3000. If you change it, update the proxy target in
-`client/vite.config.ts` too. The Vite proxy only applies during local development.
-
-## Commands
+To explore without PostgreSQL or OpenAI, set `VITE_USE_MOCKS=true` in `client/.env.local` and run only:
 
 ```bash
-npm run dev     # Start frontend and backend
-npm run build   # Build frontend into client/dist
-npm run lint    # Lint the frontend
-npm test        # Run frontend unit and integration tests
+npm run dev --prefix client
 ```
 
-To run services individually, use `npm run dev --prefix client` or
-`npm run dev --prefix server` from the root.
+Log in with `demo@nurture.app` / `caregiver123`. This mode uses browser mock data, not the real backend or AI. Restart Vite after changing environment settings.
 
-## Frontend preview deployment
+## Commands and troubleshooting
 
-After pushing to GitHub, import the repository into Vercel with:
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Typecheck and build the frontend |
+| `npm test` | Run frontend tests |
+| `npm run lint` | Lint the frontend |
+| `npm run dev --prefix nurture-api` | Run only the backend |
 
-- Framework: Vite
-- Root directory: client
-- Build command: npm run build
-- Output directory: dist
+- **ES module error on startup:** check `node -v`; use Node 24.
+- **Database connection failure:** start PostgreSQL and check `DATABASE_URL` and its port.
+- **Extension `vector` unavailable:** install pgvector for the PostgreSQL instance you are using, then rerun migrations.
+- **API 404:** check the feature flags above and restart the backend.
+- **API 500:** inspect the backend terminal. Ensure migrations have run against the configured database.
+- **PDF processing/chat fails:** check the backend OpenAI key and provider access; retry processing after correcting it.
 
-This deploys only the frontend, which runs the in-browser mock backend until
-backend hosting is configured and the build sets `VITE_USE_MOCKS=false`. Do not point a deployed
-frontend at localhost. No cloud resources are provisioned by this starter.
+## Project layout
 
-## Next steps
+- `client/`: frontend, UI mocks, and frontend tests.
+- `nurture-api/`: active backend, database migrations, and backend tests. See its [README](nurture-api/README.md) for test database setup.
+- `docs/`: [API contract](docs/api-contract.md) and feature documentation.
+- `server/`: original starter server; not used by the current application.
 
-PostgreSQL, Prisma, authentication, document storage, and background workers are
-not configured yet. Add these with the teammates responsible for those features.
+For submission, include source, migrations, documentation, `.env.example` files, and package lockfiles. Exclude `.env`, `.env.local`, `node_modules`, `.git`, build output, logs, and local database files. A ZIP does not automatically respect `.gitignore`.

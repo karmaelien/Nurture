@@ -1,6 +1,6 @@
 # Nurture API contract
 
-This is the contract between the client and the server. Until the backend is ready, the client will run a mock of this API in the browser, so both sides build against this document. If you change the API, update this document in the same pull request, along with the client's mock and types.
+This is the contract between the client and the server. The client supports a real PostgreSQL-backed API and an optional browser mock. Set `VITE_USE_MOCKS=false` for the real API; backend feature flags are listed in the root README. If you change the API, update this document in the same pull request, along with the client's mock and types.
 
 ## Data model
 
@@ -162,8 +162,10 @@ type Expense = {
   description: string;
   category: ExpenseCategory;
   amountCents: number; // positive integer; sum integer cents, not floating-point dollars
-  currency: "USD"; // initial mock supports USD only
+  currency: "USD"; // USD only
   version: number; // starts at 1; stale edits/deletions return 409
+  medicationId?: string | null; // optional link for refill comparisons
+  refillSize?: string | null; // required when linked to a medication
   recordedAt: string; // server-generated timestamp
   incurredOn: string; // YYYY-MM-DD calendar date, not a UTC timestamp
 };
@@ -290,7 +292,19 @@ Requires auth.
 
 #### `POST /api/auth/logout`
 
-Requires auth. Ends the current token only. Returns **204** with no body. It's fine to return 204 for an already-invalid token.
+Revokes the supplied Bearer token when present. Returns **204** with no body, including when no token is supplied. It's fine to return 204 for an already-invalid token.
+
+#### `POST /api/auth/password/forgot`
+
+Body: `{ email }`. Returns `202` with `{ message: "If that account exists, we sent a link to your email." }` for both known and unknown accounts. Invalid email returns `400 validation_error`. Limited to three requests per normalized email per ten minutes (IP fallback when email is absent), returning `429 too_many_attempts`.
+
+Reset links use backend `APP_URL` and expire after one hour. Local development prints email to the backend terminal; production requires Azure Communication Services email configuration. A 202 response does not confirm email delivery.
+
+#### `POST /api/auth/password/reset-password`
+
+Body: `{ token, newPassword }`. Passwords must be 8–128 characters. Returns `200` with `{ message: "Password has been reset successfully." }`. Invalid input returns `400 validation_error`; invalid, expired, or already-used tokens return `400 invalid_token`. Successful reset clears the reset token and revokes the user's login sessions; log in again afterward.
+
+Registration, login, and password-reset submission share an IP limiter of ten requests per minute. Login also limits failed attempts to five per normalized email per fifteen minutes (`429 too_many_attempts`).
 
 ### Users
 
@@ -476,7 +490,7 @@ again at delivery. See [notification setup and delivery behavior](medications.md
 
 ### Care resources
 
-These read-only endpoints are specified for the initial dashboard; implementation is pending.
+These implemented endpoints supply the dashboard and feature pages; no separate dashboard API is used.
 The dashboard uses the existing session and circle endpoints for user, recipient, and member names.
 
 All endpoints require auth and circle membership (`401 unauthorized` / `404 not_found`).
@@ -495,7 +509,7 @@ caregiver IDs refer to the selected circle's recipients and member user IDs.
 
 #### `GET /api/circles/:circleId/appointments`
 
-The frontend uses the browser mock for these appointment endpoints. The PostgreSQL router implements the same operations as a standalone router and is not mounted yet.
+The PostgreSQL appointment router is mounted when `ENABLE_APPOINTMENTS_API=true`. Set `VITE_USE_MOCKS=false` to use it; browser mocks remain available for demos.
 
 Query: `{ from, to, recipientId? }`. `from` and `to` are required timestamps filtering
 `startsAt` with an inclusive lower bound and an exclusive upper bound. Returns non-cancelled appointments, sorted by `startsAt` ascending.
@@ -614,7 +628,7 @@ the occurrence; version checks still reject stale actions.
 
 The browser mock and staged PostgreSQL API implement these task endpoints. The
 backend router mounts after authentication only with `ENABLE_TASKS_API=true`;
-the frontend still uses browser mock storage. Apply the task migration before
+the frontend uses PostgreSQL when `VITE_USE_MOCKS=false`. Apply the task migration before
 activation. See [task backend activation and testing](tasks.md#staged-postgresql-backend).
 The mock reports browser persistence failures as 503. Unexpected PostgreSQL errors
 roll back the request and return the shared backend's generic `500 internal_error`.
@@ -716,7 +730,7 @@ The existing date bounds support one-, six-, and twelve-month views without sepa
 
 ### Expense mutations
 
-These endpoints and the expense list's category filter are implemented in the browser mock; server implementation is pending.
+These endpoints and category filtering are implemented in both modes. The PostgreSQL router mounts with `ENABLE_EXPENSES_API=true` or `ENABLE_FINANCES_API=true`; the latter also enables budgets and financial summaries.
 Any circle member can create, edit, or delete its expenses. All endpoints require auth
 (`401 unauthorized`). A missing/inaccessible circle, an expense outside that circle,
 or a supplied recipient outside that circle returns `404 not_found`. Check circle
@@ -725,13 +739,13 @@ access and, for edits/deletes, expense ownership before validating the body.
 Body validation: `description` is trimmed and must be 1-200 characters; `amountCents`
 is a positive safe integer; `category` is an `ExpenseCategory`; `currency` must be
 `USD`; `incurredOn` is a valid `YYYY-MM-DD` date no later than today in UTC. Both client and server use UTC for this cutoff; future dates return `400 validation_error` on create or update. `recipientId` must be a non-empty
-string identifying a recipient in the circle. Null values and unknown fields
+string identifying a recipient in the circle. Only the optional `medicationId` and `refillSize` fields accept null. Other null values and unknown fields
 (including a client-supplied `id`) return `400 validation_error`. Validation failures
 leave saved data unchanged.
 
 #### `POST /api/circles/:circleId/expenses`
 
-Body: `CreateExpenseRequest`. All fields are required. The server generates the ID.
+Body: `CreateExpenseRequest`. All fields except `medicationId` and `refillSize` are required. The server generates the ID.
 
 | Status | Body                   |
 | ------ | ---------------------- |
@@ -765,7 +779,7 @@ Body: `{ version: number }`, captured when the confirmation opens. Deletes the e
 The backend router is mounted in the shared server behind session authentication.
 Documents belong to one recipient and its circle. Uploads accept one non-empty PDF, JPEG or PNG,
 up to 10 MiB (10,485,760 bytes). Images are stored without ingestion; OCR is not supported. AI answer generation
-is a separate feature; these endpoints prepare and store chunks for a teammate’s RAG implementation.
+is a separate feature; these endpoints prepare and store chunks used by the assistant endpoint.
 The browser mock simulates processing without calling OpenAI.
 
 All endpoints require auth (`401 unauthorized`). A missing/inaccessible circle,
@@ -953,7 +967,7 @@ Any member can ask a question about the circle in plain text. Body: `AskAssistan
 | 429 | `rate_limited` (10 questions per minute per authenticated user across circles, per server process; retry after one minute) |
 | 503 | `assistant_unavailable` (the model provider is down or not configured) |
 
-## Patient Assistance
+## Financial Monitoring
 
 For automatic expense-based price comparisons and budget overruns, see
 [Expenses and budgets](expenses.md). The financial API is enabled separately by
@@ -976,7 +990,9 @@ support nullable `medicationId` and `refillSize` (1–80 characters); responses 
 `recordedAt`. Linked records require medication category, refill size, and a medication
 belonging to that expense's person. Unlinked legacy records remain valid.
 
-Staged behind `ENABLE_ASSISTANCE_API=true`, authenticated under
+## Patient Assistance
+
+Enabled by `ENABLE_ASSISTANCE_API=true`, authenticated under
 `/api/circles/:circleId`. See [Patient Assistance](patient-assistance.md) for behavior,
 history rules, activation, and resource sources.
 
@@ -1003,18 +1019,19 @@ and `all`; totalCount applies to filters before pagination. Cursor is an opaque
 `timestamp|UUID` value supplied by nextCursor. Invalid inputs return 400, missing
 authentication 401, and unavailable families/medications/reports 404.
 
-## Planned next
+## Not implemented
 
-These aren't part of this contract yet, but the model is built for them:
+- Background task push/email notifications (task reminders are in-app).
+- Circle messaging and user-reviewed extraction of care actions from documents.
+- OCR/image ingestion for chat; JPEG/PNG files are stored without indexing.
 
-- **Task activation:** migrate and enable the staged PostgreSQL task API alongside real authentication/family endpoints. Task CRUD, repeating schedules, and in-page reminders are implemented; background task notification delivery remains future work.
-- **Medication activation and push delivery:** migrate and enable the PostgreSQL medication API and optional Web Push service when the real app endpoints are ready. Configure VAPID keys and verify provider delivery in a permitted browser; see [medications](medications.md#closed-app-notifications).
-- **Other care-data mutations and schedules:** create/update/delete operations for appointments, medication occurrences, and tasks, plus medication definitions and recurring schedules.
-- **Document assistance:** summaries and extracted care actions with user review. Text extraction and vector storage are implemented, and the [assistant](#post-apicirclescircleidassistantquestions) defines how answers and their sources reach the client; retrieval and answer generation are left to teammates.
-- **Other resources:** messages. Document lists are only needed on the dashboard if a recent-documents section is added.
-- **Document processing:** parsing and extraction with user review, content search, and source-linked AI summaries.
+PDF extraction, vector retrieval, source-linked chatbot answers, care-data mutations,
+recurring schedules, and optional medication Web Push are implemented. Feature flags
+and provider credentials must still be configured for the selected environment.
 
 ## Connecting the real backend
+
+Follow the [root setup guide](../README.md) for database creation, migrations, and backend feature flags.
 
 1. In `client/.env.local`, set `VITE_USE_MOCKS=false`.
 2. Leave `VITE_API_URL` empty for local development: the Vite dev server proxies `/api` to the Express server on port 3000. In production, set it to the backend origin, for example `https://api.nurture.app`, or leave it empty if the backend is served from the same origin.

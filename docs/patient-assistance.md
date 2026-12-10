@@ -73,8 +73,7 @@ query keys and existing focus/storage refresh keep Home and Medications synchron
 
 ## PostgreSQL Activation
 
-The real API is staged, like medications/tasks. No application database or environment
-is changed by this implementation. Before using real mode:
+The real API is enabled by configuration, like medications/tasks. Before using real mode:
 
 1. Configure the existing backend database/authentication/family endpoints.
 2. Run `npm run migrate:up --prefix nurture-api`, including migration
