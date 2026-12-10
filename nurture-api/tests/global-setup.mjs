@@ -8,14 +8,11 @@ const require = createRequire(import.meta.url);
 const { Client } = require('pg');
 const root = fileURLToPath(new URL('..', import.meta.url));
 
-// Runs once before the whole suite: rebuild the test database from the migrations,
-// so the tests always run against the schema the migrations actually produce.
+// Runs once before the whole suite: rebuild the test database from the migrations
 export default async function setup() {
   try {
     await resetDatabase();
   } catch (err) {
-    // Vitest 5 crashes while printing errors thrown here and then reports "No test files found",
-    // so print the real reason first.
     console.error(`\nTest database setup failed: ${err.message}\n${err.stderr ?? ''}`);
     throw err;
   }
