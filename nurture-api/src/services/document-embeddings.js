@@ -1,6 +1,5 @@
 const OpenAI = require('openai');
 
-// Ingestion uses this model and dimensionality; teammates must match them for future retrieval.
 const MODEL = 'text-embedding-3-small';
 const DIMENSIONS = 1536;
 const PROCESSING_TIMEOUT_MS = 60_000;
