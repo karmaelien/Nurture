@@ -6,9 +6,7 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: true } : false,
 });
-// set rejectUnauthorized to true for prod
-// Runs fn on one connection inside BEGIN/COMMIT, and rolls everything back if it throws.
-// Every query inside fn must use the tx it's given, not db.query.
+
 const transaction = async (fn) => {
   const client = await pool.connect();
   try {
@@ -17,7 +15,7 @@ const transaction = async (fn) => {
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {}); // keep the original error
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

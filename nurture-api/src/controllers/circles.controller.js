@@ -78,7 +78,6 @@ const update = async (req, res, next) => {
 };
 
 // GET /api/circles
-// Not in the contract (the client gets this list from /api/auth/me), so it returns the same CircleSummary shape.
 const list = async (req, res, next) => {
   try {
     const circles = await Circle.findByOccupancy(req.user.id);
@@ -94,7 +93,6 @@ const list = async (req, res, next) => {
 // GET /api/circles/:circleId
 const get = async (req, res, next) => {
   try {
-    // requirePermission already confirmed membership and set req.circleId
     const circle = await Circle.findById(req.circleId);
     const members = await Member.listByCircle(req.circleId);
     const recipients = await Recipient.listByCircle(req.circleId, req.user.id);
