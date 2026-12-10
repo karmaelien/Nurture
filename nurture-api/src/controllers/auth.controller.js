@@ -12,8 +12,7 @@ const { toCircleSummary: summarize } = require('../utils/serializers');
 const mailer = require('../services/mailer');
 const crypto = require('crypto');
 
-// Checked against when the email doesn't exist, so unknown emails take as long as wrong passwords.
-// Protect against timing attacks that could reveal whether an email is registered.
+// Protect against timing attacks that could reveal whether an email is registered by making all fail cases equal length.
 const DUMMY_HASH = argon.hash(crypto.randomBytes(32).toString('hex'));
 
 const toUser = (u) => ({ id: String(u.id), name: u.username, email: u.email, phone: u.phone ?? null, timeZone: u.timezone ?? null });
@@ -52,7 +51,6 @@ exports.register = async (req, res, next) => {
     }
     const { email, name, password } = parsed.data;
 
-    // Hash before the transaction so the slow work doesn't hold a database connection.
     const passwordHash = await argon.hash(password);
     const { user, token } = await db.transaction(async (tx) => {
       const user = await User.create({ email, username: name, passwordHash }, tx);
@@ -82,7 +80,6 @@ exports.login = async (req, res, next) => {
     const row = await User.findByEmail(email);
     const passwordOk = await argon.verify(row?.password_hash ?? (await DUMMY_HASH), password);
     if (!row || !passwordOk) {
-      // Use the dummy hash to prevent timing attacks
       throw httpError(401, 'invalid_credentials', 'Invalid email or password.');
     }
 

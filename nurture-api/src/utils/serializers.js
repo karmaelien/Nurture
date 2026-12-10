@@ -13,7 +13,6 @@ exports.toRecipient = (r, relationship = r.relationship ?? null) => ({
   relationship,
   version: r.version
 });
-// The contract's CircleSummary. recipients are rows from Recipient.listByCircle for the signed-in user.
 exports.toCircleSummary = (c, role, recipients) => ({
   id: String(c.id),
   name: c.name,

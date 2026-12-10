@@ -2,7 +2,6 @@ const { z } = require('zod');
 
 const email = z.string().trim().toLowerCase().pipe(z.email());
 
-// Accepts any IANA name the runtime understands, including "UTC", which Intl.supportedValuesOf leaves out.
 const isTimeZone = (tz) => {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
