@@ -2,7 +2,6 @@ import type { AssistantSource } from '../../api/types.ts'
 import { circleLink } from '../circles/selection.ts'
 import { profilePaths } from '../profiles/paths.ts'
 
-// Pages don't open a single record yet, so each source links to its page for the circle.
 const pages: Record<Exclude<AssistantSource['kind'], 'recipient'>, string> = {
   appointment: '/app/appointments',
   task: '/app/tasks',

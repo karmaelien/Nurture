@@ -24,7 +24,6 @@ export type AppointmentSummary = {
   startsAt: string
   endsAt?: string
   location?: string
-  // Display data for the assigned user; resolve the API's caregiver ID against circle members when connected.
   assignedCaregiver?: { id: string; name: string } | null
   status: 'scheduled' | 'completed' | 'cancelled'
 }
