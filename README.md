@@ -97,5 +97,3 @@ Log in with `demo@nurture.app` / `caregiver123`. This mode uses browser mock dat
 - `nurture-api/`: active backend, database migrations, and backend tests. See its [README](nurture-api/README.md) for test database setup.
 - `docs/`: [API contract](docs/api-contract.md) and feature documentation.
 - `server/`: original starter server; not used by the current application.
-
-For submission, include source, migrations, documentation, `.env.example` files, and package lockfiles. Exclude `.env`, `.env.local`, `node_modules`, `.git`, build output, logs, and local database files. A ZIP does not automatically respect `.gitignore`.
