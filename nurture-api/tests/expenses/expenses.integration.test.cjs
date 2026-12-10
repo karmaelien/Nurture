@@ -37,7 +37,7 @@ let userId,
   recipientId,
   secondRecipientId,
   foreignRecipientId;
-// Test-only identity, deliberately outside production code. Real membership checks still run.
+// Testing mail service without the need for ACS set up
 app.use((req, res, next) => {
   if (req.headers['x-test-user']) req.user = { id: req.headers['x-test-user'] };
   next();

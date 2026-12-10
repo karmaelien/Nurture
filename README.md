@@ -96,4 +96,3 @@ Log in with `demo@nurture.app` / `caregiver123`. This mode uses browser mock dat
 - `client/`: frontend, UI mocks, and frontend tests.
 - `nurture-api/`: active backend, database migrations, and backend tests. See its [README](nurture-api/README.md) for test database setup.
 - `docs/`: [API contract](docs/api-contract.md) and feature documentation.
-- `server/`: original starter server; not used by the current application.
