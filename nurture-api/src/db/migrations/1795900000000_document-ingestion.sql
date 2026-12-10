@@ -16,7 +16,6 @@ CREATE TABLE document_chunks (
   embedding_model text NOT NULL CHECK (embedding_model = 'text-embedding-3-small'),
   UNIQUE (document_id,chunk_index)
 );
--- Retrieval and any additional vector indexes are left to the RAG implementation.
 
 -- Down Migration
 DROP TABLE document_chunks;

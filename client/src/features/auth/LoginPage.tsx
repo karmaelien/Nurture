@@ -76,7 +76,7 @@ export function LoginPage() {
         <div className="mt-10 rounded-panel bg-wash p-4 text-small">
           <p className="font-semibold">Demo mode</p>
           <p className="mt-1 text-muted">
-            There's no backend yet, so accounts are saved in this browser only. Use the demo account or create your own.
+            In demo mode, accounts are saved in this browser only. Use the demo account or create your own.
           </p>
           <Button
             variant="secondary"
