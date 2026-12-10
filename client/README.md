@@ -7,7 +7,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-The app runs against an in-browser mock backend ([MSW](https://mswjs.io)) until the real API exists. Log in with `demo@nurture.app` / `caregiver123`, or create an account. Mock data is stored in your browser's localStorage. To start over, clear the `nurture.mock-db` key.
+By default, the app runs against an in-browser mock backend ([MSW](https://mswjs.io)). For the real backend and database setup, follow the [root README](../README.md). Log in with `demo@nurture.app` / `caregiver123`, or create an account. Mock data is stored in your browser's localStorage. To start over, clear the `nurture.mock-db` key.
 
 ## Scripts
 
@@ -68,4 +68,4 @@ See [appointments documentation](../docs/appointments.md) for the current previe
 
 ## Connecting the real backend
 
-Copy `.env.example` to `.env.local` and set `VITE_USE_MOCKS=false`. Then run `npm run dev` from the repository root, which starts the Express server too; the Vite dev server proxies `/api` to it. Set `VITE_API_URL` only when the backend is on a different origin. See [`docs/api-contract.md`](../docs/api-contract.md).
+Copy `.env.example` to `.env.local` and set `VITE_USE_MOCKS=false`. After completing the database and backend environment setup in the [root README](../README.md), run `npm run dev` from the repository root, which starts the Express server too; the Vite dev server proxies `/api` to it. Set `VITE_API_URL` only when the backend is on a different origin. See [`docs/api-contract.md`](../docs/api-contract.md).

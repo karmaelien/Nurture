@@ -88,9 +88,9 @@ Missing API credentials do not prevent uploads or previews, but indexing reports
 use **Retry processing**. Set the hosting/proxy request timeout above the processing
 budget. If a response times out, refresh the document list before uploading again.
 Long PDF parsing can still use API CPU; moving this service into a worker is a future
-scaling option. No deployed database or hosting settings were changed by this task.
+scaling option.
 
-See [RAG handoff](rag-handoff.md) for the stored chunk schema and retrieval requirements for teammates.
+See [RAG handoff](rag-handoff.md) for the stored chunk schema and the implemented retrieval and chatbot flow.
 
 ## Browser mocks
 

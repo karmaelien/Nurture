@@ -9,6 +9,8 @@ The Nurture backend: an Express 5 + PostgreSQL API that handles accounts, sessio
 
 ## Getting started
 
+Follow the [root README](../README.md) for complete installation, database creation, and feature flags. Commands below run from `nurture-api/`.
+
 From this folder:
 
 ```bash
@@ -103,7 +105,8 @@ Requests flow route → middleware → controller → model → Postgres. Errors
 | `care_relationships` | Optional per-user label for a recipient ("my grandparent"). Display only; never grants access |
 | `refresh_tokens` | Login sessions: one row per device, storing only a SHA-256 hash of the token |
 | `audit_log` | Reserved for access and change records; not written to yet |
-| `documents`, `tasks` | Placeholders for the care and document features; not used by this API yet |
+| `care_documents`, `document_chunks`, `document_grants` | Original file bytes, PDF vectors, and sharing grants |
+| `tasks`, `task_series`, `task_occurrence_exceptions` | Tasks and recurring schedules |
 
 ## Authentication
 
@@ -112,7 +115,8 @@ Requests flow route → middleware → controller → model → Postgres. Errors
 - **Sessions** last 4 hours. Each login is a separate session, so one person can be logged in on several devices.
 - **Logout** revokes only the current session and always returns 204, even for an already-invalid token.
 - **`authenticate`** hashes the token, loads the user from an active session, and sets `req.user`. Missing, expired, or revoked tokens get `401 unauthorized`.
-- **Rate limiting:** register and login allow 10 requests per minute per IP.
+- **Rate limiting:** register, login, and reset submission share 10 requests per minute per IP. Login additionally limits failed attempts to 5 per account per 15 minutes. Forgot-password requests allow 3 per account per 10 minutes.
+- **Password recovery:** configure `APP_URL` for reset links. Local email is printed to the terminal; production uses `MAIL_DRIVER=acs`, `ACS_CONNECTION_STRING`, and `MAIL_FROM`.
 
 ## Access control
 
@@ -170,7 +174,7 @@ All paths start with `/api`. Request and response bodies are JSON. Full request 
 | `POST /admin/users/:userId/sessions/revoke` | Staff admin | End all of a user's sessions |
 | `GET /health` | Public | Database connectivity check |
 
-The member endpoints and `budget` aren't in the API contract yet.
+See the [API contract](../docs/api-contract.md) for member endpoints and period/category budgets. The optional legacy `circles.budget` field is separate from those budget records.
 
 ### Errors
 
@@ -214,8 +218,7 @@ These are designed with HIPAA's Security Rule safeguards in mind. Nurture hasn't
 
 The task API is staged behind `ENABLE_TASKS_API=true` (off by default). Apply
 `1795824000000_create-tasks.sql` with the normal migrations before activation.
-The frontend still uses its browser mock; enabling this flag does not switch its
-storage. Task endpoints use the shared authentication, database connection, and
+Set `VITE_USE_MOCKS=false` on the frontend as well; the backend flag alone does not switch its storage. Task endpoints use the shared authentication, database connection, and
 error handler, with transactional membership/version checks. See [Tasks](../docs/tasks.md#staged-postgresql-backend).
 
 `npm run test:tasks` runs task unit tests and, when `TASK_TEST_DATABASE_URL` points
@@ -228,7 +231,4 @@ existing medication migration's column-specific `ON DELETE SET NULL` constraints
 ## Known gaps
 
 - `audit_log` exists but nothing writes to it yet.
-- Creating a circle runs several inserts without a transaction.
-- An unknown email at login responds faster than a wrong password, which reveals which emails have accounts.
-- No idle timeout or per-account login lockout.
 - Production needs HTTPS, a database connection over TLS, a CORS policy, `trust proxy`, and a restricted database role for the app.

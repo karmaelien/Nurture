@@ -79,7 +79,7 @@ beyond safe integer precision fail instead of silently rounding.
 
 ## Real Backend Activation
 
-The API is staged; no application database or environment is changed by this work.
+The real API is available behind a backend feature flag.
 Apply migrations including `1796256000000_financial-monitoring.sql` and
 `1796342400000_finance-write-guards.sql`, then enable
 `ENABLE_FINANCES_API=true`. This mounts expense CRUD and finance/budget routes.
